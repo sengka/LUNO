@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_project_member, require_admin
+from app.core.exceptions import SprintNotFoundException
 from app.database import get_db
 from app.models.project_member import ProjectMember
+from app.models.sprint import Sprint
 from app.models.user import User
 from app.services.report_export import (
     ExportFormat,
@@ -39,6 +41,15 @@ def export_project_report(
     db: Session = Depends(get_db),
 ) -> Response:
     """Yalnızca proje üyesi yöneticiler için PDF/XLSX rapor dosyası üretir."""
+    if report == ReportType.MEMBERS and sprint_id is not None:
+        sprint_exists = (
+            db.query(Sprint.id)
+            .filter(Sprint.id == sprint_id, Sprint.project_id == project_id)
+            .first()
+        )
+        if sprint_exists is None:
+            raise SprintNotFoundException()
+
     content, media_type, filename = build_report_export(
         db=db,
         project_id=project_id,

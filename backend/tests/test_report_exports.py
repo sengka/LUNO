@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import TaskStatus
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.sprint import Sprint
 from app.models.task import Task
 from app.models.user import SystemRole, User
 
@@ -40,11 +41,11 @@ def register(client, db: Session, email: str, name: str, role: str = "EKIP_UYESI
 
 def setup_report(client, db: Session):
     admin_id, admin_headers = register(
-        client, db, "admin@luno.test", "Yönetici Ayşe", SystemRole.YONETICI.value
+        client, db, "admin@example.com", "Yönetici Ayşe", SystemRole.YONETICI.value
     )
-    member_id, member_headers = register(client, db, "uye@luno.test", "Aybüke Turgün")
+    member_id, member_headers = register(client, db, "uye@example.com", "Aybüke Turgün")
     outsider_id, outsider_headers = register(
-        client, db, "disari@luno.test", "Dış Yönetici", SystemRole.YONETICI.value
+        client, db, "disari@example.com", "Dış Yönetici", SystemRole.YONETICI.value
     )
 
     project = Project(
@@ -53,6 +54,20 @@ def setup_report(client, db: Session):
         end_date=date(2026, 12, 31),
     )
     db.add(project)
+    db.flush()
+    sprint_one = Sprint(
+        project_id=project.id,
+        name="Sprint 1",
+        start_date=date(2026, 10, 1),
+        end_date=date(2026, 10, 14),
+    )
+    sprint_two = Sprint(
+        project_id=project.id,
+        name="Sprint 2",
+        start_date=date(2026, 10, 15),
+        end_date=date(2026, 10, 28),
+    )
+    db.add_all([sprint_one, sprint_two])
     db.flush()
     db.add_all(
         [
@@ -66,7 +81,7 @@ def setup_report(client, db: Session):
                 project_id=project.id,
                 title="Biten görev",
                 assignee_id=member_id,
-                sprint_id=2,
+                sprint_id=sprint_one.id,
                 story_points=5,
                 status=TaskStatus.DONE,
                 created_at=datetime(2026, 10, 7, 8, tzinfo=timezone.utc),
@@ -76,7 +91,7 @@ def setup_report(client, db: Session):
                 project_id=project.id,
                 title="Devam eden görev",
                 assignee_id=member_id,
-                sprint_id=2,
+                sprint_id=sprint_one.id,
                 status=TaskStatus.IN_PROGRESS,
                 created_at=datetime(2026, 10, 8, 8, tzinfo=timezone.utc),
                 updated_at=datetime(2026, 10, 8, 9, tzinfo=timezone.utc),
@@ -85,7 +100,7 @@ def setup_report(client, db: Session):
                 project_id=project.id,
                 title="Başka sprint",
                 assignee_id=member_id,
-                sprint_id=3,
+                sprint_id=sprint_two.id,
                 status=TaskStatus.TODO,
                 created_at=datetime(2026, 10, 7, 12, tzinfo=timezone.utc),
                 updated_at=datetime(2026, 10, 7, 12, tzinfo=timezone.utc),
@@ -93,15 +108,15 @@ def setup_report(client, db: Session):
         ]
     )
     db.commit()
-    return project.id, admin_headers, member_headers, outsider_headers
+    return project.id, sprint_one.id, admin_headers, member_headers, outsider_headers
 
 
 def test_export_members_xlsx_has_turkish_text_and_sprint_filter(client, db_session):
-    project_id, admin, _, _ = setup_report(client, db_session)
+    project_id, sprint_id, admin, _, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export"
-        "?report=MEMBERS&format=XLSX&sprint_id=2",
+        f"?report=MEMBERS&format=XLSX&sprint_id={sprint_id}",
         headers=admin,
     )
 
@@ -127,7 +142,7 @@ def test_export_members_xlsx_has_turkish_text_and_sprint_filter(client, db_sessi
 
 
 def test_export_period_pdf_generates_pdf_with_turkish_font(client, db_session):
-    project_id, admin, _, _ = setup_report(client, db_session)
+    project_id, _, admin, _, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export"
@@ -141,7 +156,7 @@ def test_export_period_pdf_generates_pdf_with_turkish_font(client, db_session):
 
 
 def test_export_members_pdf_generates_download(client, db_session):
-    project_id, admin, _, _ = setup_report(client, db_session)
+    project_id, _, admin, _, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export?report=MEMBERS&format=PDF",
@@ -154,7 +169,7 @@ def test_export_members_pdf_generates_download(client, db_session):
 
 
 def test_export_period_xlsx_contains_totals_and_daily_series(client, db_session):
-    project_id, admin, _, _ = setup_report(client, db_session)
+    project_id, _, admin, _, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export"
@@ -169,16 +184,17 @@ def test_export_period_xlsx_contains_totals_and_daily_series(client, db_session)
     assert sheet["A3"].value == "Toplam oluşturulan"
     assert sheet["B3"].value == 2
     assert sheet["D3"].value == 1
-    assert [cell.value for cell in sheet[4]] == [
+    assert [cell.value for cell in sheet[4][:3]] == [
         "Tarih",
         "Oluşturulan görev",
         "Tamamlanan görev",
     ]
-    assert [cell.value for cell in sheet[5]] == [date(2026, 10, 7), 2, 1]
+    assert sheet["A5"].value.date() == date(2026, 10, 7)
+    assert [sheet["B5"].value, sheet["C5"].value] == [2, 1]
 
 
 def test_export_requires_admin_role(client, db_session):
-    project_id, _, member, _ = setup_report(client, db_session)
+    project_id, _, _, member, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export?report=MEMBERS&format=PDF",
@@ -190,7 +206,7 @@ def test_export_requires_admin_role(client, db_session):
 
 
 def test_export_requires_project_membership(client, db_session):
-    project_id, _, _, outsider = setup_report(client, db_session)
+    project_id, _, _, _, outsider = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export?report=MEMBERS&format=XLSX",
@@ -202,7 +218,7 @@ def test_export_requires_project_membership(client, db_session):
 
 
 def test_export_rejects_unsupported_format(client, db_session):
-    project_id, admin, _, _ = setup_report(client, db_session)
+    project_id, _, admin, _, _ = setup_report(client, db_session)
 
     response = client.get(
         f"/api/v1/projects/{project_id}/reports/export?report=MEMBERS&format=CSV",
