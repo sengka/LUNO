@@ -24,6 +24,8 @@ import { ApiError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { taskKeys, tasksApi } from './api'
 import { AssigneeSelect } from './AssigneeSelect'
+import { capacityWarningFrom, type CapacityWarning } from './capacity'
+import { CapacityWarningDialog } from './CapacityWarningDialog'
 import { PRIORITY_LABELS, STORY_POINT_OPTIONS } from './types'
 
 const DATE_RANGE_MESSAGE = 'Teslim tarihi başlangıç tarihinden önce olamaz.'
@@ -70,6 +72,8 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  // US-025: seçilen kişinin kapasitesi aşılırsa (409) uyarı penceresi açılır
+  const [capacity, setCapacity] = useState<{ values: CreateTaskValues; warning: CapacityWarning } | null>(null)
 
   const form = useForm<CreateTaskValues>({
     resolver: zodResolver(createTaskSchema),
@@ -79,7 +83,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
   const startDate = useWatch({ control: form.control, name: 'start_date' })
 
   const create = useMutation({
-    mutationFn: (values: CreateTaskValues) =>
+    mutationFn: ({ values, confirm = false }: { values: CreateTaskValues; confirm?: boolean }) =>
       tasksApi.create(projectId, {
         title: values.title,
         description: values.description || null,
@@ -88,6 +92,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
         assignee_id: values.assignee_id,
         ...(values.priority !== null ? { priority: values.priority } : {}),
         ...(values.story_points !== null ? { story_points: values.story_points } : {}),
+        ...(confirm ? { confirm_over_capacity: true } : {}),
       }),
     onSuccess: (task) => {
       queryClient.setQueryData(taskKeys.detail(task.id), task)
@@ -95,9 +100,16 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
       void queryClient.invalidateQueries({ queryKey: taskKeys.board(projectId) })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       toast.success(`"${task.title}" görevi oluşturuldu.`)
+      setCapacity(null)
       setOpen(false)
     },
-    onError: (error) => {
+    onError: (error, { values }) => {
+      const warning = capacityWarningFrom(error)
+      if (warning) {
+        setCapacity({ values, warning })
+        return
+      }
+      setCapacity(null)
       if (error instanceof ApiError && error.code === 'INVALID_DATE_RANGE') {
         form.setError('due_date', { message: DATE_RANGE_MESSAGE }, { shouldFocus: true })
         return
@@ -122,7 +134,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
 
   const onSubmit = form.handleSubmit((values) => {
     setFormError(null)
-    create.mutate(values)
+    create.mutate({ values })
   })
 
   return (
@@ -133,6 +145,19 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
           <DialogTitle>Yeni görev</DialogTitle>
           <DialogDescription>Görev Kanban panosunun To Do sütununa eklenir.</DialogDescription>
         </DialogHeader>
+
+        <CapacityWarningDialog
+          warning={capacity?.warning ?? null}
+          taskTitle={capacity?.values.title ?? ''}
+          pending={create.isPending}
+          onCancel={() => setCapacity(null)}
+          onConfirm={() => capacity && create.mutate({ values: capacity.values, confirm: true })}
+          onAssignSuggested={(userId) => {
+            if (!capacity) return
+            form.setValue('assignee_id', userId)
+            create.mutate({ values: { ...capacity.values, assignee_id: userId } })
+          }}
+        />
 
         <form id="task-create-form" onSubmit={onSubmit} noValidate className="grid gap-5">
           <FormField id="task-title" label="Başlık" error={errors.title?.message}>

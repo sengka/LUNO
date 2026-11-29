@@ -7,6 +7,8 @@ import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { taskKeys, tasksApi } from './api'
 import { AssigneeSelect } from './AssigneeSelect'
+import { capacityWarningFrom, type CapacityWarning } from './capacity'
+import { CapacityWarningDialog } from './CapacityWarningDialog'
 import { BOARD_STATUSES, TASK_STATUS_LABELS, type ActiveTaskStatus, type Task } from './types'
 
 const valueBox = 'mt-2 break-words rounded-xl border p-3'
@@ -100,21 +102,40 @@ export function TaskAssigneeField({ task }: { task: Task }) {
   const onUpdated = useTaskUpdated(task)
   const [error, setError] = useState<string | null>(null)
 
+  // US-025: kapasite aşılırsa (409) uyarı penceresi açılır
+  const [capacity, setCapacity] = useState<{ assigneeId: number; warning: CapacityWarning } | null>(null)
+
   const mutation = useMutation({
-    mutationFn: (assigneeId: number | null) => tasksApi.updateAssignee(task.id, assigneeId),
+    mutationFn: ({ assigneeId, confirm = false }: { assigneeId: number | null; confirm?: boolean }) =>
+      tasksApi.updateAssignee(task.id, assigneeId, confirm),
     meta: { skipForbiddenToast: true },
     onSuccess: (updated) => {
       setError(null)
+      setCapacity(null)
       onUpdated(updated)
       toast.success(updated.assignee ? `Görev ${updated.assignee.full_name} kişisine atandı.` : 'Görevin ataması kaldırıldı.')
     },
-    onError: (failure) => {
+    onError: (failure, { assigneeId }) => {
+      const warning = capacityWarningFrom(failure)
+      if (warning && assigneeId !== null) {
+        setCapacity({ assigneeId, warning })
+        return
+      }
+      setCapacity(null)
       setError(failure instanceof ApiError ? failure.message : 'Atama yapılamadı. Lütfen tekrar dene.')
     },
   })
 
   return (
     <div>
+      <CapacityWarningDialog
+        warning={capacity?.warning ?? null}
+        taskTitle={task.title}
+        pending={mutation.isPending}
+        onCancel={() => setCapacity(null)}
+        onConfirm={() => capacity && mutation.mutate({ assigneeId: capacity.assigneeId, confirm: true })}
+        onAssignSuggested={(userId) => mutation.mutate({ assigneeId: userId })}
+      />
       <dt className="text-muted-foreground">Sorumlu</dt>
       {isAdmin ? (
         <dd className="mt-2">
@@ -123,7 +144,7 @@ export function TaskAssigneeField({ task }: { task: Task }) {
             value={task.assignee?.id ?? null}
             onChange={(assigneeId) => {
               setError(null)
-              mutation.mutate(assigneeId)
+              mutation.mutate({ assigneeId })
             }}
             disabled={mutation.isPending}
           />
