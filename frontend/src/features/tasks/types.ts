@@ -84,6 +84,8 @@ export interface CreateTaskInput {
   assignee_id: number | null
   priority?: TaskPriority
   story_points?: StoryPoints
+  // Sözleşme 6.2: atanan kişinin kapasitesi aşılıyorsa 409 döner; onaylanırsa true gönderilir
+  confirm_over_capacity?: boolean
 }
 
 // 7.1: Kanban panosu

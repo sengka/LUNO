@@ -26,8 +26,9 @@ export const tasksApi = {
   create: (projectId: number, input: CreateTaskInput) => api.post<Task>(`/projects/${projectId}/tasks`, input),
   board: (projectId: number) => api.get<BoardResponse>(`/projects/${projectId}/board`),
   updateStatus: (id: number, status: ActiveTaskStatus) => api.patch<Task>(`/tasks/${id}/status`, { status }),
-  updateAssignee: (id: number, assigneeId: number | null) =>
-    api.patch<Task>(`/tasks/${id}/assignee`, { assignee_id: assigneeId, confirm_over_capacity: false }),
+  // Sözleşme 6.6: kapasite aşımında 409 döner; "Yine de ata" için confirmOverCapacity: true
+  updateAssignee: (id: number, assigneeId: number | null, confirmOverCapacity = false) =>
+    api.patch<Task>(`/tasks/${id}/assignee`, { assignee_id: assigneeId, confirm_over_capacity: confirmOverCapacity }),
 
   getDetail: (id: number) => api.get<Task>(`/tasks/${id}`),
   update: (id: number, input: UpdateTaskInput) => api.patch<Task>(`/tasks/${id}`, input),
