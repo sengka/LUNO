@@ -18,6 +18,12 @@ export interface AddMemberInput {
   technical_role?: string
 }
 
+// Sözleşme 5.11: gönderilen alanlar güncellenir; capacity_points: null kapasite sınırını kaldırır
+export interface UpdateMemberInput {
+  technical_role?: string | null
+  capacity_points?: number | null
+}
+
 export interface ProjectInvite {
   invite_url: string
   expires_at: string

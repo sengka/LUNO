@@ -1,4 +1,5 @@
 import { CapacityValue } from './CapacityValue'
+import { MemberCapacityEditor } from './MemberCapacityEditor'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -205,7 +206,7 @@ export function ProjectMembers({ projectId }: Props) {
                     </td>
                     <td className="px-3 py-3">
                       {member.technical_role || 'Belirtilmedi'}
-                    </td><td className="px-3 py-3"><CapacityValue points={member.capacity_points} /></td>
+                    </td><td className="px-3 py-3">{isAdmin ? <MemberCapacityEditor projectId={projectId} member={member} /> : <CapacityValue points={member.capacity_points} />}</td>
                     {isAdmin && (
                       <td className="px-3 py-3">
                         {member.user.id === user?.id ? (

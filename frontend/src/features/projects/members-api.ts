@@ -4,6 +4,7 @@ import type {
   AddMemberInput,
   ProjectInvite,
   ProjectMember,
+  UpdateMemberInput,
 } from './member-types'
 
 export const membersApi = {
@@ -12,6 +13,9 @@ export const membersApi = {
 
   add: (projectId: number, values: AddMemberInput) =>
     api.post<ProjectMember>(`/projects/${projectId}/members`, values),
+
+  update: (projectId: number, userId: number, values: UpdateMemberInput) =>
+    api.patch<ProjectMember>(`/projects/${projectId}/members/${userId}`, values),
 
   remove: (projectId: number, userId: number) =>
     api.delete<void>(`/projects/${projectId}/members/${userId}`),
