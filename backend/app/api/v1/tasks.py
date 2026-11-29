@@ -711,8 +711,9 @@ def update_task_assignee(
     - Yönetici değilse 403 FORBIDDEN
     - Atanan kişi projenin üyesi değilse 400 ASSIGNEE_NOT_MEMBER
     - Üyenin kapasitesi tanımsızsa kapasite kontrolü yapılmaz, uyarı verilmez (US-044, FR-074).
-    - Kapasitesi tanımlı üyede aşım kontrolü ve 409 CAPACITY_EXCEEDED US-025 (#283) ile gelecek;
-      `confirm_over_capacity` şimdilik kabul edilip yok sayılır.
+    - Kapasitesi tanımlı üyede açık görev puanları + bu görevin puanı kapasiteyi aşıyorsa ve
+      `confirm_over_capacity` false ise atama yapılmaz, 409 CAPACITY_EXCEEDED (US-025, FR-073).
+      `confirm_over_capacity: true` ile atama yapılır. Görev zaten o kişideyse kontrol yapılmaz.
     """
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
@@ -740,9 +741,15 @@ def update_task_assignee(
 
     # Kapasite kuralları tek yerde (sözleşme 6.6): kapasitesi tanımsız üyede kontrol
     # yapılmaz, atama engellenmez ve uyarı verilmez (US-044, FR-074).
-    ensure_assignment_capacity(
-        db, task.project_id, assignee_in.assignee_id, assignee_in.confirm_over_capacity
-    )
+    if assignee_in.assignee_id != task.assignee_id:
+        ensure_assignment_capacity(
+            db,
+            task.project_id,
+            assignee_in.assignee_id,
+            assignee_in.confirm_over_capacity,
+            task_points=task.story_points or 0,
+            exclude_task_id=task.id,
+        )
 
     _preserve_legacy_completion_time(task)
     previous_assignee_id = task.assignee_id

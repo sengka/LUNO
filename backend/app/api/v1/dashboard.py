@@ -1,4 +1,6 @@
-"""Dashboard (US-022, FR-060, FR-061; sözleşme 10.1)."""
+"""Ana sayfa özetleri: dashboard (US-022, sözleşme 10.1) ve "Bugün ne yapmalıyım?" (US-042, sözleşme 12.3)."""
+
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import case, func
@@ -7,17 +9,29 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.api.v1.tasks import build_task_response
 from app.database import get_db
-from app.models.enums import ACTIVE_TASK_STATUSES, OPEN_TASK_STATUSES, TaskStatus
+from app.models.enums import (
+    ACTIVE_TASK_STATUSES,
+    OPEN_TASK_STATUSES,
+    Priority,
+    TaskStatus,
+)
 from app.models.notification import Notification
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.dashboard import DashboardProject, DashboardResponse
+from app.schemas.task import TaskResponse
+from app.services.risk import load_open_task_counts
+from app.services.sprints import today_utc
 
 router = APIRouter(tags=["Dashboard"])
 
 UPCOMING_LIMIT = 5
+# "Bugün ne yapmalıyım?": teslim tarihine bu kadar gün veya daha az kalan görevler (12.3)
+TODAY_DAYS_AHEAD = 3
+# Aynı teslim tarihinde önce yüksek öncelik; önceliği olmayan en sonda
+_PRIORITY_ORDER = {Priority.YUKSEK: 0, Priority.ORTA: 1, Priority.DUSUK: 2}
 
 
 @router.get(
@@ -124,3 +138,48 @@ def get_dashboard(
         upcoming_tasks=upcoming_tasks,
         unread_notification_count=unread or 0,
     )
+
+
+@router.get(
+    "/me/today",
+    response_model=list[TaskResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Bugün ne yapmalıyım? (US-042 / 12.3)",
+)
+def get_my_today(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Giriş yapan kullanıcının acil görevleri (US-042, FR-069, sözleşme 12.3). Erişim: giriş yapmış.
+
+    - Kullanıcıya atanmış, DONE olmayan aktif görevler (TODO, IN_PROGRESS, REVIEW_TESTING);
+      onay bekleyen ve reddedilen görevler listelenmez (sözleşme 1.3)
+    - Teslim tarihine 3 gün veya daha az kalmış ya da tarihi geçmiş olanlar; tarihsiz görev yok
+    - Sıralama: önce teslim tarihi (gecikmişler en başta), sonra öncelik (YUKSEK, ORTA, DUSUK,
+      önceliksiz)
+    - Tüm projelerden; yalnızca kullanıcının hâlâ üyesi olduğu projeler
+    - Sayfalama yok; görev yoksa boş liste
+    """
+    today = today_utc()
+    member_projects = db.query(ProjectMember.project_id).filter(
+        ProjectMember.user_id == current_user.id
+    )
+    tasks = (
+        db.query(Task)
+        .filter(
+            Task.assignee_id == current_user.id,
+            Task.project_id.in_(member_projects),
+            Task.status.in_(OPEN_TASK_STATUSES),
+            Task.due_date.isnot(None),
+            Task.due_date <= today + timedelta(days=TODAY_DAYS_AHEAD),
+        )
+        .all()
+    )
+    tasks.sort(
+        key=lambda task: (task.due_date, _PRIORITY_ORDER.get(task.priority, len(_PRIORITY_ORDER)), task.id)
+    )
+    open_task_counts = load_open_task_counts(db, tasks)
+    return [
+        build_task_response(task, open_task_counts=open_task_counts, today=today) for task in tasks
+    ]

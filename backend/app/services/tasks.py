@@ -22,6 +22,7 @@ from app.models.project_member import ProjectMember
 from app.models.task import Task
 from app.models.user import SystemRole, User
 from app.schemas.task import TaskCreateRequest
+from app.services.capacity import ensure_assignment_capacity
 from app.services.sprints import validate_sprint_for_project
 
 
@@ -54,10 +55,10 @@ def create_task(
     - Atanan kişi projenin üyesi olmalı: 400 ASSIGNEE_NOT_MEMBER.
     - Etiketler aynı projeye ait olmalı: 422 VALIDATION_ERROR (FR-037).
     - Sprint aynı projenin sprinti olmalı: 422 VALIDATION_ERROR (`sprint_id`).
-
-    Henüz yapılmayanlar (ilgili tablolar/özellikler gelince eklenecek):
-    - Ekip üyesi önerisinde yöneticilere TASK_PENDING_APPROVAL bildirimi (bildirimler, Sprint 6).
-    - Atamada kapasite kontrolü ve 409 CAPACITY_EXCEEDED (6.6, FR-073, Sprint 7).
+    - Atanan kişinin kapasitesi tanımlıysa ve aşılacaksa (confirm_over_capacity false):
+      409 CAPACITY_EXCEEDED, görev oluşturulmaz (6.2, 6.6, FR-073). Kapasitesi tanımsızsa
+      kontrol yapılmaz (FR-074).
+    - Ekip üyesi önerisinde projenin yöneticilerine TASK_PENDING_APPROVAL bildirimi (FR-026).
     """
     if parent is not None and parent.parent_id is not None:
         raise NestedSubtaskNotAllowedException()
@@ -83,6 +84,11 @@ def create_task(
             )
 
     validate_sprint_for_project(db, project_id, data.sprint_id)
+
+    # Kapasite kontrolü (6.2 → 6.6). Yeni görev henüz kimsede açık değil.
+    ensure_assignment_capacity(
+        db, project_id, assignee_id, data.confirm_over_capacity, task_points=data.story_points or 0
+    )
 
     now = datetime.now(timezone.utc)
     task = Task(
