@@ -44,7 +44,7 @@ class TaskCreateRequest(BaseModel):
     story_points: Optional[int] = Field(None, description="Yalnızca 1, 2, 3, 5, 8, 13 (FR-036)")
     label_ids: List[int] = []
     sprint_id: Optional[int] = None
-    # Kapasite kontrolü (sözleşme 6.6, FR-073) eklendiğinde kullanılacak.
+    # Kapasite aşımı uyarısından sonra "Yine de ata" (sözleşme 6.6, FR-073)
     confirm_over_capacity: bool = False
 
     @field_validator("title")
