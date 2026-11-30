@@ -1,3 +1,4 @@
+import { WorkloadSummary } from './WorkloadSummary'
 import { TaskInsights } from '@/features/tasks/TaskInsights'
 import { ActiveSprintProgress } from './ActiveSprintProgress'
 import { lazy, Suspense, useState } from 'react'
@@ -265,6 +266,7 @@ function ProjectDetailContent() {
       <ProjectWeeklySummary projectId={project.id} />
       {isAdmin && <Link to={`/projeler/${project.id}/raporlar`} className="text-brand underline">Proje raporları</Link>}
       <TaskInsights projectId={project.id} />
+      {isAdmin && <WorkloadSummary projectId={project.id} />}
       <ProjectMembers projectId={project.id} />
             {isAdmin && <ProjectInvitePanel projectId={project.id} />}
     </div>
