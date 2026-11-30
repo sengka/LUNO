@@ -963,6 +963,8 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 
 **Yanıt · 200:** Dosyanın kendisi (`application/pdf` veya `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
 
+`PERIOD` raporunda `period` değerleri `DAILY`, `WEEKLY` veya `MONTHLY` olabilir; varsayılan `WEEKLY`, `date` varsayılan olarak bugündür. `MEMBERS` raporundaki `sprint_id` isteğe bağlıdır. Dönem raporundaki tamamlanma günü `completed_at` alanından alınır; eski kayıtlarda bu alan boşsa `updated_at` kullanılır.
+
 ---
 
 ## 11. Sprintler ve kapasite
