@@ -1,3 +1,4 @@
+import { ReportsPage } from '@/pages/ReportsPage'
 import { Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AuthPage } from '@/features/auth/AuthPage'
@@ -11,6 +12,8 @@ import { HomePage } from '@/pages/HomePage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { InviteAcceptPage } from '@/features/projects/InviteAcceptPage'
+import { TaskDetailPage } from '@/features/tasks/TaskDetailPage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 
 export default function App() {
   return (
@@ -28,9 +31,13 @@ export default function App() {
             path="/projeler/:projectId"
             element={<ProjectDetailPage />}
           />
+          <Route path="/projeler/:projectId/:view" element={<ProjectDetailPage />} />
           <Route path="/davet/:token" element={<InviteAcceptPage />} />
+          <Route path="/gorevler/:taskId" element={<TaskDetailPage />} />
+          <Route path="/bildirimler" element={<NotificationsPage />} />
 
           <Route element={<AdminRoute />}>
+            <Route path="/projeler/:projectId/raporlar" element={<ReportsPage />} />
             <Route path="/kullanicilar" element={<UsersPage />} />
           </Route>
         </Route>

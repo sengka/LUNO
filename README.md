@@ -135,6 +135,41 @@ docker compose down
 | `port is already allocated` veya `address already in use` | `5173`, `8000` ya da `5432` portlarından biri başka bir uygulama tarafından kullanılıyordur. O uygulamayı kapatın veya `docker-compose.yml` içindeki sol taraftaki port numarasını değiştirin. |
 | Sayfa açılmıyor veya servis hata veriyor | `docker compose ps` ile servis durumuna, `docker compose logs --tail=100 backend` ve `docker compose logs --tail=100 frontend` ile son kayıtlara bakın. Veritabanı için `docker compose logs --tail=100 db` kullanın. |
 
+## Canlı yayın (Render + Supabase)
+
+Canlı ortamın Render ayarları proje kökündeki `render.yaml` dosyasında tanımlıdır. Frontend Render Static Site olarak derlenir; backend Docker ile çalışır. Veritabanı Supabase PostgreSQL'dir. Yayın için GitHub deposunu Render'a bağlayıp **New > Blueprint** ile bu dosyadaki kaynakları oluşturun.
+
+### 1. Supabase PostgreSQL bağlantısı
+
+1. Supabase'te bir proje oluşturun ve veritabanı parolasını güvenli bir yere kaydedin.
+2. Projede **Connect > Session pooler** bölümünü açıp bağlantı adresini kopyalayın. Parolada `@`, `#`, `?`, `/` gibi özel karakterler varsa URL içinde kodlanmalıdır.
+3. Render Blueprint ilk kurulum sırasında `DATABASE_URL` ister. Supabase adresini SQLAlchemy/psycopg2 biçimine dönüştürün: baştaki `postgresql://` yerine `postgresql+psycopg2://` kullanın ve sona `?sslmode=require` ekleyin (adreste zaten `?` varsa `&sslmode=require`). Bu değeri yalnızca Render'a girin; GitHub'a veya sohbete koymayın.
+
+### 2. Render servisleri ve ortam değişkenleri
+
+Blueprint, `luno-api` backend servisini ve `luno-frontend` statik sitesini oluşturur. Gizli değişkenler ve henüz bilinmeyen canlı adresler Blueprint'in ilk kurulum ekranında geçici değerlerle doldurulabilir; servis URL'leri oluştuktan sonra Render Dashboard'da gerçek değerlerle güncellenmelidir.
+
+Backend'in **Environment** bölümünde:
+
+| Değişken | Değer |
+|---|---|
+| `SECRET_KEY` | Blueprint'in Render'da ürettiği rastgele değer |
+| `DATABASE_URL` | Yukarıdaki Supabase bağlantısı |
+| `CORS_ORIGINS` | Frontend'in Render URL'si, ör. `https://luno-frontend.onrender.com` |
+| `FRONTEND_URL` | Aynı frontend URL'si |
+
+Frontend'in **Environment** bölümünde `VITE_API_URL` değerini backend URL'si ve `/api/v1` ile ayarlayın. Vite bu adresi derleme sırasında pakete eklediği için değişiklikten sonra frontend'i yeniden deploy edin. Frontend API adresini ve backend'in CORS değişkenlerini servislerin oluşturduğu gerçek URL'lere göre doldurun.
+
+Backend başlangıçta `alembic upgrade head` çalıştırır. Canlı veritabanına **`python -m app.seed` çalıştırmayın**; bu komut herkesçe bilinen demo hesaplarını ekler. API'nin `https://<backend-adresi>/health` adresi `{"status":"ok"}` döndürmelidir.
+
+#### Canlı adresler
+
+- **Frontend:** https://luno-frontend.onrender.com
+- **Backend API:** https://luno-api-mu54.onrender.com/api/v1
+- **Backend sağlık kontrolü:** https://luno-api-mu54.onrender.com/health
+
+Render'ın ücretsiz backend servisi bir süre kullanılmadığında uykuya geçebilir; sonraki ilk istek yaklaşık 50 saniye veya daha uzun sürebilir.
+
 ### Backend
 
 Gereksinim: Python 3.11 veya üzeri. Komutlar `backend/` klasöründe çalıştırılır.
@@ -180,6 +215,30 @@ Uygulama `http://localhost:8000`, API dokümantasyonu `http://localhost:8000/doc
   alembic upgrade head
   ```
 - `alembic upgrade head` "table already exists" hatası verirse veritabanınız Alembic'ten önce oluşturulmuştur. SQLite kullanıyorsanız `backend/luno.db` dosyasını silip komutu tekrar çalıştırın.
+
+#### Dosya depolama (US-018)
+
+Yerel geliştirmede dosyalar `backend/uploads/` klasöründe tutulur. Bu klasör `.gitignore` içindedir ve Git'e eklenmez. `.env.example` dosyasını `.env` olarak kopyaladıktan sonra varsayılan ayarlar (`STORAGE_BACKEND=local`, `UPLOAD_DIR=./uploads`) yeterlidir.
+
+Canlı Render ortamında dosyalar Supabase Storage'daki **özel (private)** `luno-files` bucket'ında tutulur. Uygulama yükleme, indirme ve silme işlemlerini kimliği doğrulanmış backend API'si üzerinden yapar; bucket public yapılmamalı ve `service_role` anahtarı yalnızca backend'de tutulmalıdır.
+
+**Supabase kurulumu:**
+
+1. Supabase Dashboard'da LUNO projesini açıp **Storage → New bucket** seçin.
+2. Bucket adını `luno-files` yapın ve **Public bucket** seçeneğini kapalı bırakın.
+3. **Project Settings → Data API** bölümünden Project URL'yi; **Project Settings → API Keys → Legacy API Keys** bölümünden `service_role` anahtarını alın. `anon` anahtarını kullanmayın.
+4. Render'da `luno-api` servisini açıp **Environment** bölümüne şu değerleri ekleyin:
+
+   | Değişken | Değer |
+   |---|---|
+   | `STORAGE_BACKEND` | `supabase` |
+   | `SUPABASE_URL` | Supabase Project URL (`https://….supabase.co`) |
+   | `SUPABASE_SERVICE_KEY` | Supabase `service_role` anahtarı |
+   | `SUPABASE_BUCKET` | `luno-files` |
+
+5. **Save Changes** ile servisin yeniden dağıtılmasını bekleyin. Ardından uygulamada bir projeye dosya yükleyip Supabase **Storage → luno-files** alanında nesnenin oluştuğunu kontrol edin.
+
+`SUPABASE_SERVICE_KEY` gizli bir anahtardır: Git'e, `.env.example` dosyasına, frontend ayarlarına veya sohbete koymayın. Yalnızca Render backend servisinin gizli Environment değişkeni olarak saklayın. `STORAGE_BACKEND=supabase` seçildiğinde eksik URL, anahtar veya bucket ayarı uygulamanın başlangıcında açık bir yapılandırma hatası verir; sessizce geçici yerel diske dönmez.
 
 **Örnek veri seçenekleri:** `python -m app.seed --reset` tabloları boşaltıp yeniden yükler (id'ler de sıfırlanır); `python -m app.seed --buyuk` ayrıca 200 görev ve 20 üyeli bir yük testi projesi ekler. Örnek veri yalnızca yerel geliştirme ve demo içindir: şifre ve davet anahtarları herkesçe bilinir, gerçek kullanıcıların olduğu bir veritabanında çalıştırmayın.
 
