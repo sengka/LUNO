@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
     INVITE_EXPIRE_DAYS: int = 7
 
+    # APScheduler works in the single Render web process. Disable locally unless testing.
+    SCHEDULER_ENABLED: bool = False
+    SCHEDULER_INTERVAL_SECONDS: int = Field(default=60, ge=5, le=86400)
+
     # Dosya depolama (US-018, sözleşme 8.1). "local": UPLOAD_DIR klasörü (geliştirme, testler).
     # "supabase": Supabase Storage (canlı ortam; Render'ın diski her deploy'da sıfırlanır).
     STORAGE_BACKEND: Literal["local", "supabase"] = "local"
