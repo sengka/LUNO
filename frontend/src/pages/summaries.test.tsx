@@ -15,3 +15,19 @@ it('sprint toplam efor sıfırsa hesaplanamayan efor mesajı gösterir',async()=
 it('aktif sprint yok durumunu gösterir',async()=>{vi.spyOn(api,'get').mockResolvedValue([]);mount(<ActiveSprintProgress projectId={1}/>);await screen.findByText('Aktif sprint bulunmuyor.')})
 it('sprint görev sayısını değil API efor ilerlemesini kullanır',async()=>{vi.spyOn(api,'get').mockResolvedValue([{id:1,name:'Sprint',is_active:true,total_points:20,done_points:5,progress_percent:25}]);mount(<ActiveSprintProgress projectId={1}/>);await screen.findByText(/5 \/ 20 efor/);expect(screen.getByRole('progressbar').getAttribute('value')).toBe('25')})
 it('dönem seçimi yeni API sorgusunu tetikler',async()=>{const spy=vi.spyOn(api,'get').mockImplementation(async(path)=>path.endsWith('/sprints')?[]:path.includes('/members')?{members:[]}:{from:'2026-11-01',to:'2026-11-30',created_count:0,completed_count:0,series:[]});mount(<ReportsPage/>);await screen.findByText('Bu dönemde görev hareketi yok.');fireEvent.change(screen.getByLabelText('Dönem'),{target:{value:'MONTHLY'}});await waitFor(()=>expect(spy.mock.calls.some(([path])=>path.includes('period=MONTHLY'))).toBe(true))})
+
+
+it('aktif sprinti secer ve kesirli ilerlemeyi Turkce gosterir', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue([
+    { id: 1, name: 'Sprint 5', is_active: false, total_points: 8, done_points: 8, progress_percent: 100 },
+    { id: 2, name: 'Sprint 6', is_active: true, total_points: 13, done_points: 5, progress_percent: 38.5 },
+  ])
+
+  mount(<ActiveSprintProgress projectId={1} />)
+
+  await screen.findByRole('heading', { name: 'Sprint 6' })
+  expect(get).toHaveBeenCalledWith('/projects/1/sprints')
+  expect(screen.queryByText('Sprint 5')).toBeNull()
+  expect(screen.getByText(/5 \/ 13 efor.*%38,5/)).toBeTruthy()
+  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('38.5')
+})

@@ -460,3 +460,38 @@ def test_build_sprint_response_uses_given_day(case):
     after = sprint.end_date + timedelta(days=1)
     assert build_sprint_response(case["db"], sprint, today=after).is_active is False
     assert build_sprint_response(case["db"], sprint, today=sprint.start_date).is_active is True
+
+
+def test_active_sprint_progress_follows_task_status_via_api(client, case):
+    """US-041 / FR-068: compare the project card's source with sprint detail."""
+    db = case["db"]
+    add_task(db, case, TaskStatus.DONE, 3)
+    task = add_task(db, case, TaskStatus.REVIEW_TESTING, 2)
+    add_task(db, case, TaskStatus.IN_PROGRESS, 5)
+    add_task(db, case, TaskStatus.TODO, 3)
+    add_task(db, case, TaskStatus.DONE, 13, sprint=case["other_sprint"])
+    headers = case["h"]["admin"]
+    sprint_id = case["sprint"].id
+    list_url = f"/api/v1/projects/{case['project'].id}/sprints"
+    status_url = f"/api/v1/tasks/{task.id}/status"
+
+    def assert_progress(done_points, percent):
+        detail = get_sprint(client, case, "admin")
+        listing = client.get(list_url, headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert listing.status_code == 200, listing.text
+        active_sprints = [sprint for sprint in listing.json() if sprint["is_active"]]
+        assert [sprint["id"] for sprint in active_sprints] == [sprint_id]
+        for sprint in (detail.json(), active_sprints[0]):
+            assert sprint["is_active"] is True
+            assert (sprint["total_points"], sprint["done_points"], sprint["progress_percent"]) == (
+                13, done_points, percent
+            )
+
+    assert_progress(3, 23.1)  # 3 / 13
+    done = client.patch(status_url, headers=headers, json={"status": "DONE"})
+    assert done.status_code == 200, done.text
+    assert_progress(5, 38.5)  # (3 + 2) / 13
+    reopened = client.patch(status_url, headers=headers, json={"status": "IN_PROGRESS"})
+    assert reopened.status_code == 200, reopened.text
+    assert_progress(3, 23.1)
