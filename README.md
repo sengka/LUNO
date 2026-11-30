@@ -170,6 +170,12 @@ Backend başlangıçta `alembic upgrade head` çalıştırır. Canlı veritaban�
 
 Render'ın ücretsiz backend servisi bir süre kullanılmadığında uykuya geçebilir; sonraki ilk istek yaklaşık 50 saniye veya daha uzun sürebilir.
 
+### Zamanlanmış işler
+
+Backend, FastAPI uygulamasının yaşam döngüsüne bağlı APScheduler 3.x `AsyncIOScheduler` kullanır. Render Blueprint `SCHEDULER_ENABLED=true` ve `SCHEDULER_INTERVAL_SECONDS=60` ayarlarıyla tek backend örneğinde zamanlayıcıyı açar. İlk örnek iş, Render loglarında düzenli görünen bir sağlık kaydıdır; gerçek bildirim ve teslim hatırlatmaları için daha sonra iş fonksiyonları eklenecektir. Yerel `.env.example` ayarında zamanlayıcı kapalıdır.
+
+APScheduler 3.x zamanlayıcısı her uygulama sürecinde ayrı çalışır. Bu nedenle Render'da backend örnek sayısını **1** tutun; yatay çoğaltma yapılacaksa zamanlanmış işler ayrı bir worker servisine taşınmalı ve dağıtık koordinasyon eklenmelidir. Yayından sonra Render'da `Zamanlanmış işler başlatıldı` ve dakikada bir `Zamanlanmış iş altyapısı çalışıyor.` loglarını kontrol edin. Bu örnek iş, Render servisi uykuya geçerse çalışmaz; sürekli zamanlama garantisi vermez.
+
 ### Backend
 
 Gereksinim: Python 3.11 veya üzeri. Komutlar `backend/` klasöründe çalıştırılır.

@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,8 +10,32 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.config import settings
 from app.api.v1.api import api_router
 from app.core.exceptions import CustomAPIException
+from app.scheduler import create_scheduler
 
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    scheduler = None
+    if settings.SCHEDULER_ENABLED:
+        scheduler = create_scheduler(settings.SCHEDULER_INTERVAL_SECONDS)
+        scheduler.start()
+        app.state.scheduler = scheduler
+        logger.info(
+            "Zamanlanmış işler başlatıldı (aralık: %s saniye).",
+            settings.SCHEDULER_INTERVAL_SECONDS,
+        )
+    else:
+        app.state.scheduler = None
+        logger.info("Zamanlanmış işler devre dışı.")
+
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
+            logger.info("Zamanlanmış işler durduruldu.")
 
 
 class InternalErrorMiddleware:
@@ -65,7 +90,8 @@ app = FastAPI(
     description="LUNO Kimlik & Roller API Servisleri (Backend)",
     version="1.0.0",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # İç katman: beklenmeyen 500 hatalarını yakalar (CORS'un içinde kalır)
