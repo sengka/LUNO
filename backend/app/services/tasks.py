@@ -7,6 +7,7 @@ fonksiyonunu çağırır. Kurallar tek yerde durur, iki uç nokta farklı davran
 
 from datetime import datetime, timezone
 
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -15,7 +16,7 @@ from app.core.exceptions import (
     InvalidDateRangeException,
     NestedSubtaskNotAllowedException,
 )
-from app.models.enums import NotificationType, TaskStatus
+from app.models.enums import NotificationType, Priority, TaskStatus
 from app.models.label import Label
 from app.models.notification import Notification
 from app.models.project_member import ProjectMember
@@ -24,6 +25,19 @@ from app.models.user import SystemRole, User
 from app.schemas.task import TaskCreateRequest
 from app.services.capacity import ensure_assignment_capacity
 from app.services.sprints import validate_sprint_for_project
+
+
+# Alt görev listesi yüksek öncelikten düşüğe sıralanır (US-046, FR-039). Önceliği olmayan
+# görev en sona düşer; metin olarak saklanan öncelik bu sıralama için sayıya çevrilir.
+PRIORITY_RANKS = {Priority.YUKSEK: 3, Priority.ORTA: 2, Priority.DUSUK: 1}
+
+
+def priority_rank():
+    """Öncelik alanını sıralanabilir sayıya çeviren SQL ifadesi (YUKSEK 3 … yok 0)."""
+    return case(
+        *[(Task.priority == priority, rank) for priority, rank in PRIORITY_RANKS.items()],
+        else_=0,
+    )
 
 
 def _is_member(db: Session, project_id: int, user_id: int) -> bool:

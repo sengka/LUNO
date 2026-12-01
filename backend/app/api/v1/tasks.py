@@ -29,7 +29,7 @@ from app.schemas.task import (
     GanttResponse,
 )
 from app.services.capacity import ensure_assignment_capacity
-from app.services.tasks import create_task
+from app.services.tasks import create_task, priority_rank
 from app.services.sprints import validate_sprint_for_project
 from app.services.risk import (
     RISKABLE_STATUSES,
@@ -188,6 +188,8 @@ def list_project_tasks(
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - parent_id verilmezse sadece ana görevler döner.
     - include_pending false ise ONAY_BEKLIYOR ve REDDEDILDI görevler filtrelenir.
+    - Sıralama: alt görevlerde (parent_id verilmişse) önceliğe göre yüksekten düşüğe,
+      önceliği olmayan en sonda (US-046); ana görevlerde en yeniden eskiye.
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -234,7 +236,14 @@ def list_project_tasks(
         query = query.filter(Task.labels.any(Label.id == label_id))
 
     total = query.count()
-    tasks = query.order_by(Task.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    # Alt görev listesi önceliğe göre sıralanır (US-046, FR-039): yüksek önce, önceliği
+    # olmayan en sonda; eşitlikte eklenme sırası. Ana görev listesi en yeniden eskiye kalır.
+    order = (
+        [priority_rank().desc(), Task.id.asc()]
+        if parent_id is not None
+        else [Task.id.desc()]
+    )
+    tasks = query.order_by(*order).offset((page - 1) * limit).limit(limit).all()
 
     open_task_counts = load_open_task_counts(db, tasks)
     return TaskListResponse(
