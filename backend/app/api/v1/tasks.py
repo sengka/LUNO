@@ -26,6 +26,7 @@ from app.schemas.task import (
     TaskAssigneeUpdateRequest,
     TaskApproveRequest,
     TaskRejectRequest,
+    TaskDependencyRequest,
     TaskResponse,
     TaskListResponse,
     BoardColumn,
@@ -37,6 +38,7 @@ from app.schemas.task import (
     GanttResponse,
 )
 from app.services.capacity import ensure_assignment_capacity
+from app.services.dependencies import add_dependency, remove_dependency
 from app.services.tasks import create_task, priority_rank
 from app.services.sprints import validate_sprint_for_project
 from app.services.risk import (
@@ -167,8 +169,6 @@ def build_task_response(
 ) -> TaskResponse:
     """Task modelini sözleşme 2. bölümdeki Task nesnesine çevirir.
 
-    Henüz tablosu olmayan alanlar (depends_on) boş/0 döner.
-
     risk_level her istekte hesaplanır, veritabanına yazılmaz (bölüm 12.1, FR-070 – FR-072).
     Çok görev dönen uç noktalar, her görev için ayrı sorgu atılmasın diye
     `load_open_task_counts` çıktısını `open_task_counts` ile geçirir.
@@ -193,7 +193,7 @@ def build_task_response(
         labels=[TaskLabel.model_validate(label) for label in task.labels],
         subtask_count=len(subtasks),
         subtask_done_count=sum(1 for st in subtasks if st.status == TaskStatus.DONE),
-        depends_on=[],
+        depends_on=[dependency.id for dependency in task.depends_on_tasks],
         risk_level=_risk_level_value(task, open_task_counts=open_task_counts, today=today),
         comment_count=len(task.comments) if hasattr(task, "comments") and task.comments is not None else 0,
         file_count=len(task.files) if task.files is not None else 0,
@@ -503,7 +503,7 @@ def get_project_gantt(
     - Yalnızca başlangıç ve teslim tarihi olan aktif görevler (TODO, IN_PROGRESS, REVIEW_TESTING, DONE) döner.
     - Alt görevler de döner.
     - progress_percent: Alt görevi varsa tamamlanan alt görev oranı; yoksa DONE ise 100.0, değilse 0.0.
-    - depends_on: Sprint 9'a kadar boş liste [].
+    - depends_on: Görevin beklediği görevlerin id listesi (US-047, FR-040).
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -554,7 +554,7 @@ def get_project_gantt(
                 progress_percent=progress,
                 status=t.status.value,
                 parent_id=t.parent_id,
-                depends_on=[],
+                depends_on=[dependency.id for dependency in t.depends_on_tasks],
             )
         )
 
@@ -926,14 +926,8 @@ def update_task_status(
     return build_task_response(task)
 
 
-def _pending_task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
-    """Onay bekleyen görevi yönetici için getirir (6.8, 6.9).
-
-    - Görev yoksa 404 TASK_NOT_FOUND
-    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
-    - Yönetici değilse 403 FORBIDDEN
-    - Görev ONAY_BEKLIYOR değilse 400 TASK_NOT_PENDING
-    """
+def _task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
+    """Görevi yönetici için getirir: 404 TASK_NOT_FOUND, 403 PROJECT_ACCESS_DENIED / FORBIDDEN."""
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise TaskNotFoundException()
@@ -949,9 +943,17 @@ def _pending_task_for_admin(task_id: int, current_user: User, db: Session) -> Ta
     if current_user.role != SystemRole.YONETICI.value:
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
+    return task
+
+
+def _pending_task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
+    """Onay bekleyen görevi yönetici için getirir (6.8, 6.9).
+
+    `_task_for_admin` kurallarına ek olarak görev ONAY_BEKLIYOR değilse 400 TASK_NOT_PENDING.
+    """
+    task = _task_for_admin(task_id, current_user, db)
     if task.status != TaskStatus.ONAY_BEKLIYOR:
         raise TaskNotPendingException()
-
     return task
 
 
@@ -1058,6 +1060,55 @@ def reject_task(
     db.commit()
     db.refresh(task)
     return build_task_response(task)
+
+
+@router.post(
+    "/tasks/{task_id}/dependencies",
+    response_model=TaskResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Bağımlılık ekle (US-047 / 6.12)",
+)
+def create_task_dependency(
+    task_id: int,
+    dependency_in: TaskDependencyRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Görevin başka bir görevin bitmesini beklemesini kaydeder (US-047, FR-040, sözleşme 6.12).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev veya bağımlılık görevi yoksa 404 TASK_NOT_FOUND
+    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
+    - Görevler farklı projelerdeyse 400 DIFFERENT_PROJECT
+    - Bağımlılık döngü oluşturuyorsa (kendisi dâhil) 400 CIRCULAR_DEPENDENCY
+    - Aynı bağımlılık ikinci kez eklenirse liste değişmez, yine 201 döner.
+    """
+    task = _task_for_admin(task_id, current_user, db)
+    task = add_dependency(db, task, dependency_in.depends_on_id)
+    return build_task_response(task)
+
+
+@router.delete(
+    "/tasks/{task_id}/dependencies/{depends_on_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Bağımlılığı kaldır (US-047 / 6.12)",
+)
+def delete_task_dependency(
+    task_id: int,
+    depends_on_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Görevin bağımlılığını kaldırır (US-047, FR-040, sözleşme 6.12).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND
+    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
+    - Bağımlılık zaten yoksa sonuç aynıdır: 204 döner.
+    """
+    task = _task_for_admin(task_id, current_user, db)
+    remove_dependency(db, task, depends_on_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

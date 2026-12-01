@@ -160,6 +160,31 @@ class AssigneeNotMemberException(CustomAPIException):
             message=message
         )
 
+class CircularDependencyException(CustomAPIException):
+    """Sözleşme 6.12: bağımlılık döngüsü oluşturulamaz (US-047, FR-040)."""
+
+    def __init__(self, message: str = "Bu bağımlılık döngü oluşturur."):
+        super().__init__(
+            status_code=400,
+            code="CIRCULAR_DEPENDENCY",
+            message=message
+        )
+
+
+class DifferentProjectException(CustomAPIException):
+    """Sözleşme 6.12: bağımlılık yalnızca aynı projedeki görevler arasında kurulabilir."""
+
+    def __init__(
+        self,
+        message: str = "Bağımlılık yalnızca aynı projedeki görevler arasında kurulabilir.",
+    ):
+        super().__init__(
+            status_code=400,
+            code="DIFFERENT_PROJECT",
+            message=message
+        )
+
+
 class TaskNotPendingException(CustomAPIException):
     """Sözleşme 6.8 ve 6.9: yalnızca ONAY_BEKLIYOR görev onaylanıp reddedilebilir (FR-027)."""
 

@@ -132,6 +132,11 @@ class TaskRejectRequest(BaseModel):
         return value or None
 
 
+class TaskDependencyRequest(BaseModel):
+    """POST /tasks/{id}/dependencies istek gövdesi (US-047 / 6.12)."""
+    depends_on_id: int = Field(..., description="Bu görevin bitmesini beklediği görevin id'si")
+
+
 class TaskLabel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
