@@ -75,6 +75,8 @@ class Task(Base):
         # Bir görev kendisinin alt görevi olamaz.
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_tasks_parent_not_self"),
         Index("ix_tasks_project_id_status", "project_id", "status"),
+        # Pano sütunlarının sıraya göre okunması (7.1, #188)
+        Index("ix_tasks_project_id_status_position", "project_id", "status", "position"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -114,6 +116,11 @@ class Task(Base):
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # Sprint silinince görev silinmez, sprint_id null olur (sözleşme 11.2).
+    # Kanban sütunu içindeki sıra (#188, FR-042): aynı proje, durum ve ana görevdeki
+    # görevler arasında 0'dan başlar. Pano bu alana göre sıralar (sözleşme 7.1).
+    position: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     sprint_id: Mapped[int | None] = mapped_column(
         ForeignKey("sprints.id", ondelete="SET NULL"), nullable=True, index=True
     )

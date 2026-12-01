@@ -17,10 +17,17 @@ class TaskStatusUpdateEnum(str, Enum):
 
 
 class TaskStatusUpdateRequest(BaseModel):
-    """PATCH /tasks/{id}/status istek gövdesi."""
+    """PATCH /tasks/{id}/status istek gövdesi (6.5).
+
+    `position` Kanban sütunu içindeki sırayı belirler (#188): sütun içi sürükle-bırakta
+    gönderilir, gönderilmezse görev hedef sütunun sonuna eklenir.
+    """
     status: TaskStatusUpdateEnum = Field(
         ...,
         description="Yeni görev durumu (TODO, IN_PROGRESS, REVIEW_TESTING, DONE)"
+    )
+    position: Optional[int] = Field(
+        None, ge=0, description="Sütun içindeki sıra (0 = en üst); boş bırakılırsa sona eklenir"
     )
 
 
@@ -162,6 +169,7 @@ class TaskResponse(BaseModel):
     assignee: Optional[UserSummary] = None
     created_by: Optional[UserSummary] = None
     sprint_id: Optional[int] = None
+    position: int = 0
     labels: List[TaskLabel] = []
     subtask_count: int = 0
     subtask_done_count: int = 0

@@ -414,6 +414,8 @@ def test_response_matches_task_object(client: TestClient, db_session: Session):
         "story_points", "start_date", "due_date", "assignee", "created_by", "sprint_id",
         "labels", "subtask_count", "subtask_done_count", "depends_on", "risk_level",
         "comment_count", "file_count", "created_at", "updated_at",
+        # Kanban sütunu içi sıra (#188; sözleşme 2. bölüm ve 7.1)
+        "position",
     }
     assert set(data.keys()) == expected_keys
     assert data["subtask_count"] == 2

@@ -24,6 +24,7 @@ from app.models.task import Task
 from app.models.user import SystemRole, User
 from app.schemas.task import TaskCreateRequest
 from app.services.capacity import ensure_assignment_capacity
+from app.services.ordering import next_position
 from app.services.sprints import validate_sprint_for_project
 
 
@@ -105,12 +106,13 @@ def create_task(
     )
 
     now = datetime.now(timezone.utc)
+    task_status = TaskStatus.TODO if is_admin else TaskStatus.ONAY_BEKLIYOR
     task = Task(
         project_id=project_id,
         parent_id=parent.id if parent is not None else None,
         title=data.title,
         description=data.description,
-        status=TaskStatus.TODO if is_admin else TaskStatus.ONAY_BEKLIYOR,
+        status=task_status,
         priority=data.priority,
         story_points=data.story_points,
         start_date=data.start_date,
@@ -118,6 +120,10 @@ def create_task(
         assignee_id=assignee_id,
         created_by_id=current_user.id,
         sprint_id=data.sprint_id,
+        # Yeni görev, durumuna göre Kanban sütununun sonuna eklenir (#188).
+        position=next_position(
+            db, project_id, task_status, parent.id if parent is not None else None
+        ),
         created_at=now,
         updated_at=now,
     )

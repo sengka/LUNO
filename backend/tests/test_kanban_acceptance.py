@@ -171,7 +171,8 @@ def test_card_move_patch_persists_status(client, db_session, board_case, actor, 
     assert after["status"].value == target
     # US-023 records the DONE transition independently from later edits.
     assert after["completed_at"] == (after["updated_at"] if target == "DONE" else None)
-    changed_fields = ("status", "updated_at", "completed_at")
+    # position: kart hedef sütunun sonuna taşındığı için sıra da değişir (#188, FR-043).
+    changed_fields = ("status", "updated_at", "completed_at", "position")
     assert {k: v for k, v in after.items() if k not in changed_fields} == {
         k: v for k, v in before.items() if k not in changed_fields}
 

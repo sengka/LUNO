@@ -39,6 +39,7 @@ from app.schemas.task import (
 )
 from app.services.capacity import ensure_assignment_capacity
 from app.services.dependencies import add_dependency, remove_dependency
+from app.services.ordering import move_task
 from app.services.tasks import create_task, priority_rank
 from app.services.sprints import validate_sprint_for_project
 from app.services.risk import (
@@ -190,6 +191,7 @@ def build_task_response(
         assignee=_user_summary(task.assignee),
         created_by=_user_summary(task.created_by),
         sprint_id=task.sprint_id,
+        position=task.position,
         labels=[TaskLabel.model_validate(label) for label in task.labels],
         subtask_count=len(subtasks),
         subtask_done_count=sum(1 for st in subtasks if st.status == TaskStatus.DONE),
@@ -358,6 +360,7 @@ def get_project_board(
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yalnızca aktif ana görevler döner (TODO, IN_PROGRESS, REVIEW_TESTING, DONE).
     - 4 sütun her zaman tanımlı sırada döner (TODO, IN_PROGRESS, REVIEW_TESTING, DONE).
+    - Sütundaki kartlar position alanına göre sıralanır (#188); 6.5 ile değiştirilir.
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -387,7 +390,8 @@ def get_project_board(
     if sprint_id is not None:
         query = query.filter(Task.sprint_id == sprint_id)
 
-    tasks = query.order_by(Task.id.asc()).all()
+    # Sütun içi sıra position alanında tutulur (#188, FR-042); eşitlikte eklenme sırası.
+    tasks = query.order_by(Task.position.asc(), Task.id.asc()).all()
 
     open_task_counts = load_open_task_counts(db, tasks)
     tasks_by_status = {s.value: [] for s in active_statuses}
@@ -891,6 +895,8 @@ def update_task_status(
     Erişim: görevin atandığı kişi veya Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
     - Yetkisi yoksa 403 NOT_TASK_ASSIGNEE
     - Onay bekleyen veya reddedilen görevde 400 TASK_NOT_ACTIVE
+    - position verilirse görev hedef sütunda o sıraya taşınır (#188, FR-043); verilmezse
+      sütunun sonuna eklenir. Sütundaki görev sayısından büyük sıra sona yerleştirir.
     """
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
@@ -918,7 +924,8 @@ def update_task_status(
             task.completed_at = now
     else:
         task.completed_at = None
-    task.status = new_status
+    # Durumu ve sütun içindeki sırayı birlikte günceller (#188); position verilmezse sona.
+    move_task(db, task, new_status, status_in.position)
     task.updated_at = now
     db.commit()
     db.refresh(task)
@@ -1009,8 +1016,9 @@ def approve_task(
     for field, value in changes.items():
         setattr(task, field, value)
 
-    task.status = TaskStatus.TODO
     now = datetime.now(timezone.utc)
+    # Onaylanan görev TODO sütununun sonuna düşer (#188).
+    move_task(db, task, TaskStatus.TODO)
     task.updated_at = now
     _notify_proposer(
         db,
@@ -1048,8 +1056,8 @@ def reject_task(
     """
     task = _pending_task_for_admin(task_id, current_user, db)
 
-    task.status = TaskStatus.REDDEDILDI
     now = datetime.now(timezone.utc)
+    move_task(db, task, TaskStatus.REDDEDILDI)
     task.updated_at = now
 
     reason = (reject_in or TaskRejectRequest()).reason

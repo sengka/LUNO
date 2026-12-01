@@ -84,7 +84,8 @@ def test_all_active_transitions_persist_without_other_changes(client, db_session
         assert after["completed_at"] == expected_completion
     else:
         assert after["completed_at"] is None
-    for field in before.keys() - {"status", "updated_at", "completed_at"}:
+    # position sütun içi sıradır: durum değişince kart hedef sütunun sonuna taşınır (#188).
+    for field in before.keys() - {"status", "updated_at", "completed_at", "position"}:
         assert after[field] == before[field], field
     assert snapshot(db_session, case["sibling"]) == sibling_before
 
