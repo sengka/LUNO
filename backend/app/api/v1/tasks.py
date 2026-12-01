@@ -10,7 +10,13 @@ from app.models.project import Project
 from app.models.task import Task
 from app.models.label import Label
 from app.models.project_member import ProjectMember
-from app.models.enums import ACTIVE_TASK_STATUSES, NotificationType, RiskLevel, TaskStatus
+from app.models.enums import (
+    ACTIVE_TASK_STATUSES,
+    NotificationType,
+    Priority,
+    RiskLevel,
+    TaskStatus,
+)
 from app.models.notification import Notification
 from app.schemas.task import (
     TaskCreateRequest,
@@ -67,6 +73,77 @@ def _user_summary(user: User | None) -> UserSummary | None:
     if user is None:
         return None
     return UserSummary(id=user.id, full_name=user.full_name, avatar_url=user.avatar_url)
+
+
+def _validation_error(field: str, message: str) -> CustomAPIException:
+    return CustomAPIException(
+        status_code=422,
+        code="VALIDATION_ERROR",
+        message="Lütfen hatalı alanları düzeltin.",
+        fields={field: message},
+    )
+
+
+def _parse_status_filter(raw: str | None) -> list[str]:
+    """`status` parametresini ayrıştırır (6.1). Geçersiz değerde 422 VALIDATION_ERROR."""
+    if not raw:
+        return []
+    values = [value.strip().upper() for value in raw.split(",") if value.strip()]
+    allowed = {status_value.value for status_value in TaskStatus}
+    invalid = [value for value in values if value not in allowed]
+    if invalid:
+        raise _validation_error(
+            "status",
+            f"Geçersiz durum: {', '.join(invalid)}. Geçerli değerler: {', '.join(sorted(allowed))}.",
+        )
+    return values
+
+
+def _parse_priority_filter(raw: str | None) -> list[str]:
+    """`priority` parametresini ayrıştırır (6.1); virgülle birden fazla değer kabul eder."""
+    if not raw:
+        return []
+    values = [value.strip().upper() for value in raw.split(",") if value.strip()]
+    allowed = {priority.value for priority in Priority}
+    invalid = [value for value in values if value not in allowed]
+    if invalid:
+        raise _validation_error(
+            "priority",
+            f"Geçersiz öncelik: {', '.join(invalid)}. Geçerli değerler: {', '.join(sorted(allowed))}.",
+        )
+    return values
+
+
+def _turkish_lower(text: str) -> str:
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def _turkish_upper(text: str) -> str:
+    return text.replace("ı", "I").replace("i", "İ").upper()
+
+
+def _like_escape(text: str) -> str:
+    """LIKE joker karakterlerini kaçırır: kullanıcının yazdığı % ve _ düz metin sayılır."""
+    return text.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+
+
+def _title_search_filter(raw: str):
+    """Görev adında büyük/küçük harf duyarsız kısmi arama koşulu (FR-041).
+
+    - Kullanıcının yazdığı `%` ve `_` joker değil düz metindir; aksi hâlde "%" aramak
+      bütün görevleri getirirdi.
+    - `ILIKE` yalnızca ASCII harfleri katlar (SQLite'ta Türkçe harfler hiç katlanmaz),
+      bu yüzden terimin Türkçe küçük ve büyük harfli biçimleri de aranır: "GİRİŞ"
+      yazan da "Giriş ekranı" görevini bulur.
+    """
+    term = raw.strip()
+    variants = {term, _turkish_lower(term), _turkish_upper(term)}
+    return or_(
+        *[
+            Task.title.ilike(f"%{_like_escape(variant)}%", escape="\\")
+            for variant in sorted(variants)
+        ]
+    )
 
 
 def _risk_level_value(
@@ -171,7 +248,7 @@ def list_project_tasks(
     search: Optional[str] = Query(None, description="Görev adında arama"),
     assignee_id: Optional[int] = Query(None, description="Atanan kişi"),
     status: Optional[str] = Query(None, description="Durum (virgülle birden fazla: TODO,IN_PROGRESS)"),
-    priority: Optional[str] = Query(None, description="Öncelik"),
+    priority: Optional[str] = Query(None, description="Öncelik (virgülle birden fazla: ORTA,YUKSEK)"),
     label_id: Optional[int] = Query(None, description="Etiket"),
     sprint_id: Optional[int] = Query(None, description="Sprint"),
     parent_id: Optional[int] = Query(None, description="Alt görevler için ana görev id'si"),
@@ -187,7 +264,10 @@ def list_project_tasks(
     - Proje yoksa 404 PROJECT_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - parent_id verilmezse sadece ana görevler döner.
-    - include_pending false ise ONAY_BEKLIYOR ve REDDEDILDI görevler filtrelenir.
+    - include_pending false ise ONAY_BEKLIYOR ve REDDEDILDI görevler filtrelenir; ancak
+      status açıkça verilmişse o filtre geçerlidir (US-034).
+    - Geçersiz status veya priority değerinde 422 VALIDATION_ERROR.
+    - search görev adında kısmi arama yapar; % ve _ düz metin sayılır.
     - Sıralama: alt görevlerde (parent_id verilmişse) önceliğe göre yüksekten düşüğe,
       önceliği olmayan en sonda (US-046); ana görevlerde en yeniden eskiye.
     """
@@ -210,24 +290,26 @@ def list_project_tasks(
     else:
         query = query.filter(Task.parent_id.is_(None))
 
-    if not include_pending:
+    status_filter = _parse_status_filter(status)
+    priority_filter = _parse_priority_filter(priority)
+
+    if status_filter:
+        # Durum açıkça istenmişse o filtre geçerlidir: "Onay bekliyor" filtresi
+        # include_pending gönderilmese de çalışır (US-034, FR-041).
+        query = query.filter(Task.status.in_(status_filter))
+    elif not include_pending:
         query = query.filter(
             Task.status.notin_([TaskStatus.ONAY_BEKLIYOR, TaskStatus.REDDEDILDI])
         )
 
-    if search:
-        query = query.filter(Task.title.ilike(f"%{search.strip()}%"))
+    if search and search.strip():
+        query = query.filter(_title_search_filter(search))
 
     if assignee_id is not None:
         query = query.filter(Task.assignee_id == assignee_id)
 
-    if status:
-        status_list = [s.strip() for s in status.split(",") if s.strip()]
-        if status_list:
-            query = query.filter(Task.status.in_(status_list))
-
-    if priority:
-        query = query.filter(Task.priority == priority)
+    if priority_filter:
+        query = query.filter(Task.priority.in_(priority_filter))
 
     if sprint_id is not None:
         query = query.filter(Task.sprint_id == sprint_id)
