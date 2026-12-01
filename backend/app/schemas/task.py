@@ -92,6 +92,46 @@ class TaskUpdateRequest(BaseModel):
         return value
 
 
+class TaskApproveRequest(BaseModel):
+    """POST /tasks/{id}/approve istek gövdesi (US-031 / 6.8).
+
+    Üç alan da isteğe bağlıdır; verilen alanlar onaylanırken göreve işlenir (FR-027).
+    """
+    title: Optional[str] = Field(None, min_length=2, max_length=200, description="Görev başlığı (2-200 karakter)")
+    priority: Optional[Priority] = None
+    story_points: Optional[int] = Field(None, description="Yalnızca 1, 2, 3, 5, 8, 13 (FR-036)")
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            raise ValueError("Görev başlığı zorunludur.")
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Görev başlığı zorunludur.")
+        return value
+
+    @field_validator("story_points")
+    @classmethod
+    def check_story_points(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and value not in STORY_POINT_VALUES:
+            raise ValueError("Efor puanı 1, 2, 3, 5, 8 veya 13 olmalıdır.")
+        return value
+
+
+class TaskRejectRequest(BaseModel):
+    """POST /tasks/{id}/reject istek gövdesi (US-031 / 6.9). `reason` isteğe bağlıdır."""
+    reason: Optional[str] = Field(None, max_length=500, description="Reddetme sebebi (en fazla 500 karakter)")
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
 class TaskLabel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

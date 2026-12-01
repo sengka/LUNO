@@ -24,6 +24,8 @@ from app.schemas.task import (
     TaskLabel,
     TaskStatusUpdateRequest,
     TaskAssigneeUpdateRequest,
+    TaskApproveRequest,
+    TaskRejectRequest,
     TaskResponse,
     TaskListResponse,
     BoardColumn,
@@ -52,6 +54,7 @@ from app.core.exceptions import (
     ProjectNotFoundException,
     TaskNotFoundException,
     TaskNotActiveException,
+    TaskNotPendingException,
     NotTaskAssigneeException,
     AssigneeNotMemberException,
     ForbiddenException,
@@ -920,6 +923,140 @@ def update_task_status(
     db.commit()
     db.refresh(task)
 
+    return build_task_response(task)
+
+
+def _pending_task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
+    """Onay bekleyen görevi yönetici için getirir (6.8, 6.9).
+
+    - Görev yoksa 404 TASK_NOT_FOUND
+    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
+    - Yönetici değilse 403 FORBIDDEN
+    - Görev ONAY_BEKLIYOR değilse 400 TASK_NOT_PENDING
+    """
+    task = db.query(Task).filter(Task.id == task_id).first()
+    if not task:
+        raise TaskNotFoundException()
+
+    member = (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == task.project_id, ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    if not member:
+        raise ProjectAccessDeniedException()
+
+    if current_user.role != SystemRole.YONETICI.value:
+        raise ForbiddenException("Bu işlem için yetkiniz yok.")
+
+    if task.status != TaskStatus.ONAY_BEKLIYOR:
+        raise TaskNotPendingException()
+
+    return task
+
+
+def _notify_proposer(
+    db: Session,
+    task: Task,
+    current_user: User,
+    notification_type: NotificationType,
+    message: str,
+    created_at: datetime,
+) -> None:
+    """Öneriyi yapan kişiye bildirim ekler (FR-051); kendi işlemi için bildirim gitmez."""
+    proposer_id = task.created_by_id
+    if proposer_id is None or proposer_id == current_user.id:
+        return
+    db.add(
+        Notification(
+            user_id=proposer_id,
+            type=notification_type,
+            message=message,
+            project_id=task.project_id,
+            task_id=task.id,
+            is_read=False,
+            created_at=created_at,
+        )
+    )
+
+
+@router.post(
+    "/tasks/{task_id}/approve",
+    response_model=TaskResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Önerilen görevi onayla (US-031 / 6.8)",
+)
+def approve_task(
+    task_id: int,
+    approve_in: TaskApproveRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Onay bekleyen görevi onaylar (US-031, FR-027, FR-028, sözleşme 6.8).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
+    - Yönetici değilse 403 FORBIDDEN
+    - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
+    - İstek gövdesi isteğe bağlıdır; verilen title, priority ve story_points göreve işlenir (FR-027).
+    - Görev TODO durumuna geçer (FR-028), öneren kişiye TASK_APPROVED bildirimi gider (FR-051).
+    """
+    task = _pending_task_for_admin(task_id, current_user, db)
+
+    changes = (approve_in or TaskApproveRequest()).model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in changes.items():
+        setattr(task, field, value)
+
+    task.status = TaskStatus.TODO
+    now = datetime.now(timezone.utc)
+    task.updated_at = now
+    _notify_proposer(
+        db,
+        task,
+        current_user,
+        NotificationType.TASK_APPROVED,
+        f"{current_user.full_name} '{task.title}' görevini onayladı.",
+        now,
+    )
+    db.commit()
+    db.refresh(task)
+    return build_task_response(task)
+
+
+@router.post(
+    "/tasks/{task_id}/reject",
+    response_model=TaskResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Önerilen görevi reddet (US-031 / 6.9)",
+)
+def reject_task(
+    task_id: int,
+    reject_in: TaskRejectRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Onay bekleyen görevi reddeder (US-031, FR-027, FR-029, sözleşme 6.9).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
+    - Yönetici değilse 403 FORBIDDEN
+    - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
+    - Görev REDDEDILDI durumuna geçer (FR-029), öneren kişiye TASK_REJECTED bildirimi gider;
+      `reason` verilmişse bildirim mesajına eklenir.
+    """
+    task = _pending_task_for_admin(task_id, current_user, db)
+
+    task.status = TaskStatus.REDDEDILDI
+    now = datetime.now(timezone.utc)
+    task.updated_at = now
+
+    reason = (reject_in or TaskRejectRequest()).reason
+    message = f"{current_user.full_name} '{task.title}' görevini reddetti."
+    if reason:
+        message = f"{message} Sebep: {reason}"
+    _notify_proposer(db, task, current_user, NotificationType.TASK_REJECTED, message, now)
+    db.commit()
+    db.refresh(task)
     return build_task_response(task)
 
 

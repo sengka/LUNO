@@ -160,6 +160,17 @@ class AssigneeNotMemberException(CustomAPIException):
             message=message
         )
 
+class TaskNotPendingException(CustomAPIException):
+    """Sözleşme 6.8 ve 6.9: yalnızca ONAY_BEKLIYOR görev onaylanıp reddedilebilir (FR-027)."""
+
+    def __init__(self, message: str = "Görev onay beklemiyor."):
+        super().__init__(
+            status_code=400,
+            code="TASK_NOT_PENDING",
+            message=message
+        )
+
+
 class NestedSubtaskNotAllowedException(CustomAPIException):
     def __init__(self, message: str = "Alt görevlere alt görev eklenemez."):
         super().__init__(
