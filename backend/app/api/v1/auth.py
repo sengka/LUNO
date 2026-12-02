@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+import logging
+from pathlib import PurePath
 import secrets
 import uuid
 from fastapi import APIRouter, Depends, File, UploadFile, status, Response
-from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -29,19 +29,27 @@ from app.core.exceptions import (
     EmailAlreadyExistsException,
     InvalidCredentialsException,
     FileTooLargeException,
+    StorageUnavailableException,
     UnsupportedFileTypeException,
     ResetTokenInvalidException,
 )
 from app.api.deps import get_current_user, get_raw_token
 from app.config import settings
+from app.services.file_validation import clean_filename, detect_mime_type
+from app.services.storage import StorageError, get_storage
+
+logger = logging.getLogger(__name__)
 
 AVATAR_MAX_BYTES = 2 * 1024 * 1024  # 2 MB (sözleşme 3.6)
 ALLOWED_AVATAR_MIME_TO_EXT = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
 }
-ALLOWED_AVATAR_EXTS = {".png", ".jpg", ".jpeg"}
-AVATAR_UPLOAD_DIR = Path(__file__).resolve().parents[3] / "uploads" / "avatars"
+AVATAR_EXT_TO_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
 RESET_TOKEN_TTL_MINUTES = 30
 
 router = APIRouter(prefix="/auth", tags=["Kimlik Doğrulama"])
@@ -182,28 +190,32 @@ def update_me(
     status_code=status.HTTP_200_OK,
     summary="Profil Fotoğrafı Yükle (US-028 / 3.6)"
 )
-async def upload_avatar(
+def upload_avatar(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    storage=Depends(get_storage),
 ):
     """
-    Oturumdaki kullanıcının profil fotoğrafını günceller (FR-009).
-    Yalnızca PNG veya JPG, en fazla 2 MB.
+    Oturumdaki kullanıcının profil fotoğrafını günceller (FR-009, NFR-006).
+    Yalnızca PNG veya JPG (uzantı + içerik kontrolü), en fazla 2 MB.
     """
-    ext = Path(file.filename or "").suffix.lower()
-    content_type = (file.content_type or "").lower()
-    if content_type not in ALLOWED_AVATAR_MIME_TO_EXT or ext not in ALLOWED_AVATAR_EXTS:
-        raise UnsupportedFileTypeException("Profil fotoğrafı PNG veya JPG olmalıdır.")
-
-    content = await file.read()
-    if len(content) > AVATAR_MAX_BYTES:
+    data = file.file.read(AVATAR_MAX_BYTES + 1)
+    if len(data) > AVATAR_MAX_BYTES:
         raise FileTooLargeException("Profil fotoğrafı en fazla 2 MB olabilir.")
 
-    AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    safe_ext = ALLOWED_AVATAR_MIME_TO_EXT[content_type]
+    name = clean_filename(file.filename)
+    mime_type = detect_mime_type(name, data)
+    if mime_type not in ALLOWED_AVATAR_MIME_TO_EXT:
+        raise UnsupportedFileTypeException("Profil fotoğrafı PNG veya JPG olmalıdır.")
+
+    safe_ext = ALLOWED_AVATAR_MIME_TO_EXT[mime_type]
     filename = f"user_{current_user.id}_{uuid.uuid4().hex}{safe_ext}"
-    (AVATAR_UPLOAD_DIR / filename).write_bytes(content)
+    storage_key = f"avatars/{filename}"
+    try:
+        storage.save(storage_key, data, mime_type)
+    except StorageError:
+        raise StorageUnavailableException()
 
     current_user.avatar_url = f"/api/v1/auth/avatars/{filename}"
     db.commit()
@@ -215,13 +227,15 @@ async def upload_avatar(
     "/avatars/{filename}",
     summary="Profil Fotoğrafını Getir"
 )
-def get_avatar(filename: str):
-    """Yüklenen profil fotoğrafını döndürür."""
-    safe_name = Path(filename).name
-    target = AVATAR_UPLOAD_DIR / safe_name
-    if not target.is_file():
+def get_avatar(filename: str, storage=Depends(get_storage)):
+    """Yüklenen profil fotoğrafını depolama servisinden döndürür."""
+    safe_name = PurePath(filename).name
+    media_type = AVATAR_EXT_TO_MIME.get(PurePath(safe_name).suffix.lower(), "application/octet-stream")
+    try:
+        data = storage.read(f"avatars/{safe_name}")
+    except StorageError:
         return Response(status_code=status.HTTP_404_NOT_FOUND)
-    return FileResponse(target)
+    return Response(content=data, media_type=media_type)
 
 
 @router.post(
@@ -242,15 +256,18 @@ def forgot_password(
     user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if user:
         now = datetime.now(timezone.utc)
+        token_value = secrets.token_urlsafe(32)
         reset_token = PasswordResetToken(
             user_id=user.id,
-            token=secrets.token_urlsafe(32),
+            token=token_value,
             expires_at=now + timedelta(minutes=RESET_TOKEN_TTL_MINUTES),
             used_at=None,
             created_at=now,
         )
         db.add(reset_token)
         db.commit()
+        reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/sifre-yenile?token={token_value}"
+        logger.info("Şifre yenileme bağlantısı (%s): %s", user.email, reset_url)
 
     return ForgotPasswordResponse(
         message="E-posta adresiniz kayıtlıysa şifre yenileme bağlantısı gönderildi."

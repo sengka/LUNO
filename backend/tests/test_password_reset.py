@@ -19,11 +19,15 @@ def _create_user(db, email: str, password: str = "EskiSifre123") -> User:
     return user
 
 
-def test_forgot_password_same_response_for_existing_and_unknown_email(client, db_session):
+import logging
+
+
+def test_forgot_password_same_response_for_existing_and_unknown_email(client, db_session, caplog):
     _create_user(db_session, "ayse@example.com")
 
-    resp_known = client.post("/api/v1/auth/password/forgot", json={"email": "ayse@example.com"})
-    resp_unknown = client.post("/api/v1/auth/password/forgot", json={"email": "yok@example.com"})
+    with caplog.at_level(logging.INFO, logger="app.api.v1.auth"):
+        resp_known = client.post("/api/v1/auth/password/forgot", json={"email": "ayse@example.com"})
+        resp_unknown = client.post("/api/v1/auth/password/forgot", json={"email": "yok@example.com"})
 
     assert resp_known.status_code == 202
     assert resp_unknown.status_code == 202
@@ -31,6 +35,7 @@ def test_forgot_password_same_response_for_existing_and_unknown_email(client, db
 
     tokens = db_session.query(PasswordResetToken).all()
     assert len(tokens) == 1
+    assert f"/sifre-yenile?token={tokens[0].token}" in caplog.text
 
 
 def test_reset_password_success_and_single_use(client, db_session):
