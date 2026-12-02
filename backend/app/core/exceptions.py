@@ -299,3 +299,14 @@ class NotEnoughCommentsException(CustomAPIException):
             code="NOT_ENOUGH_COMMENTS",
             message=message
         )
+
+
+class ResetTokenInvalidException(CustomAPIException):
+    """Sözleşme 3.8: şifre sıfırlama bağlantısı geçersiz, kullanılmış veya süresi dolmuş (FR-008)."""
+
+    def __init__(self, message: str = "Şifre yenileme bağlantısı geçersiz veya süresi dolmuş."):
+        super().__init__(
+            status_code=400,
+            code="RESET_TOKEN_INVALID",
+            message=message
+        )

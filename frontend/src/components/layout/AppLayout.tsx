@@ -6,6 +6,7 @@ import {
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
+  UserIcon,
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -135,6 +136,11 @@ export function AppLayout() {
                 <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
                 <span className="text-xs font-normal text-muted-foreground">{ROLE_LABELS[user.role]}</span>
               </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => navigate('/profil')}>
+                <UserIcon />
+                Profilim
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" disabled={signingOut} onSelect={handleSignOut}>
                 <LogOutIcon />

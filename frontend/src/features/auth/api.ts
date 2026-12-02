@@ -12,10 +12,34 @@ export interface LoginInput {
   password: string
 }
 
-// Sözleşme 3.1 – 3.4
+export interface UpdateProfileInput {
+  full_name?: string
+  theme?: 'LIGHT' | 'DARK'
+}
+
+export interface ForgotPasswordResponse {
+  message: string
+}
+
+export interface ResetPasswordInput {
+  token: string
+  new_password: string
+}
+
+// Sözleşme 3.1 – 3.8
 export const authApi = {
   register: (input: RegisterInput) => api.post<User>('/auth/register', input),
   login: (input: LoginInput) => api.post<LoginResponse>('/auth/login', input),
   logout: () => api.post<void>('/auth/logout'),
   me: () => api.get<User>('/auth/me'),
+  updateProfile: (input: UpdateProfileInput) => api.patch<User>('/auth/me', input),
+  uploadAvatar: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.put<User>('/auth/me/avatar', formData)
+  },
+  forgotPassword: (email: string) =>
+    api.post<ForgotPasswordResponse>('/auth/password/forgot', { email }),
+  resetPassword: (input: ResetPasswordInput) =>
+    api.post<void>('/auth/password/reset', input),
 }
