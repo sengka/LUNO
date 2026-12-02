@@ -251,3 +251,19 @@ def test_demo_users_cannot_see_real_projects(client, db_session, real_data):
 def test_unread_notifications_exist(db_session):
     loaded(db_session)
     assert db_session.query(Notification).filter(Notification.is_read.is_(False)).count() >= 5
+
+
+def test_demo_uses_backend_day_around_turkish_midnight(monkeypatch):
+    """Türkiye saatiyle 00:00 – 03:00 arasında (UTC'de hâlâ önceki gün) demo tarihleri kaymamalı."""
+    import datetime as real_dt
+
+    from app.services import sprints
+
+    class TurkishMidnight(real_dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            moment = real_dt.datetime(2026, 12, 2, 21, 30, tzinfo=real_dt.timezone.utc)  # TR 3 Aralık 00:30
+            return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
+
+    monkeypatch.setattr(sprints, "datetime", TurkishMidnight)
+    assert demo_seed.today() == sprints.today_utc() == real_dt.date(2026, 12, 2)

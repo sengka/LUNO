@@ -51,6 +51,7 @@ from app.models import (
     TaskStatus,
     User,
 )
+from app.services.sprints import today_utc
 
 DEMO_EMAIL_DOMAIN = "example.com"
 PASSWORD_ENV = "DEMO_PASSWORD"
@@ -101,7 +102,10 @@ class DemoSeedError(Exception):
 
 
 def today() -> date:
-    return datetime.now(TURKEY_TZ).date()
+    """Backend'in kullandığı gün (UTC). Risk, sprint, "Bugün ne yapmalıyım" ve dashboard
+    hesapları `today_utc()` kullandığı için demo tarihleri de ona göre üretilir; yoksa
+    Türkiye saatiyle 00:00 – 03:00 arasında tarihler bir gün kayar."""
+    return today_utc()
 
 
 def at(day: date, hour: int = 10) -> datetime:
