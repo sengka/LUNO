@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.5 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v1.6 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -12,8 +12,9 @@
 | v1.1 | 9 Ekim 2026 | Liste uç noktalarında arama parametresi `q` → `search`, sayfa boyutu `size` → `limit` (varsayılan 10). PR #88 ile uyum için |
 | v1.2 | 24 Kasım 2026 | Bölüm 13 (LLM) sprint etiketleri yeni plana göre güncellendi: 13.2, 13.3, 13.5, 13.6 → Sprint 7; 13.4 basit hali Sprint 6, tam hali Sprint 8; 13.7 → Sprint 8–9. Uç nokta, alan veya hata kodu değişmedi (#304) |
 | v1.3 | 26 Kasım 2026 | 13.3 Alt görev önerisi: görev zaten bir alt görevse 400 `NESTED_SUBTASK_NOT_ALLOWED` (6.10'daki kural); mevcut alt görevler tekrar önerilmez (#303) |
-| v1.5 | 2 Aralık 2026 | Sözleşme kodla birebir hizalandı (#377): 1.5'e `409 CONFLICT`, 1.7 Uygulama durumu tablosu; **Task** nesnesine `position`; 6.1 filtre kuralları ve sıralama; 6.5 `position`; 6.8 – 6.9 istek alanları, bildirim ve hata kodları; 6.10 öncelik; 6.12 hata kodları ve yineleme davranışı; 7.1 sütun sırası; 8.1 `503 STORAGE_UNAVAILABLE`; 9.2 `404 NOTIFICATION_NOT_FOUND`; 11.2 – 11.3 `404 SPRINT_NOT_FOUND` (#340, #343, #346, #355, #363, #188) |
 | v1.4 | 27 Kasım 2026 | 12.1 Gecikme risk seviyesi kuralı ve eşikleri yazıldı (kalan gün/durum tablosu, yükseltme etkenleri, risk olmayan durumlar); 12.2 `level` varsayılanı `DUSUK`, sıralama ve hata kodları netleşti; 6.6'da kapasite tanımsız durumu açıklandı (#277, #280, #286) |
+| v1.5 | 2 Aralık 2026 | Sözleşme kodla birebir hizalandı (#377): 1.5'e `409 CONFLICT`, 1.7 Uygulama durumu tablosu; **Task** nesnesine `position`; 6.1 filtre kuralları ve sıralama; 6.5 `position`; 6.8 – 6.9 istek alanları, bildirim ve hata kodları; 6.10 öncelik; 6.12 hata kodları ve yineleme davranışı; 7.1 sütun sırası; 8.1 `503 STORAGE_UNAVAILABLE`; 9.2 `404 NOTIFICATION_NOT_FOUND`; 11.2 – 11.3 `404 SPRINT_NOT_FOUND` (#340, #343, #346, #355, #363, #188) |
+| v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
 
 ## İçindekiler
 
@@ -155,6 +156,8 @@ Sözleşmedeki uç noktaların hepsi yazıldı; aşağıdakiler henüz yazılmad
 | `POST /ai/projects/{project_id}/chat` | 13.7 | US-054 |
 
 Ekip üyesinin **ana görev** önermesi (6.2 rol kuralı) da henüz açılmadı: `POST /projects/{project_id}/tasks` şu an ekip üyesine `403 FORBIDDEN` döner, öneri yalnızca alt görevle (6.10) yapılabilir. Kural US-030 ile açılacaktır; onaylama ve reddetme (6.8 – 6.9) hazırdır.
+
+Gantt'taki `progress_percent` (7.3) şu an onay bekleyen ve reddedilen alt görevleri de sayıyor; 7.3'teki kurala (yalnızca aktif alt görevler) göre düzeltilecektir.
 
 ### 1.6 Listeleme ve sayfalama
 
@@ -657,7 +660,7 @@ Filtreler birlikte verildiğinde hepsi birden sağlanır (VE). `status` açıkç
 ### 6.4 Görevi düzenle
 `PATCH /tasks/{task_id}` · Yönetici · US-013, US-032, US-033, US-046 · FR-031, FR-035 – FR-037, FR-039 · Sprint 4
 
-**İstek:** `title`, `description`, `start_date`, `due_date`, `priority`, `story_points`, `label_ids`, `sprint_id` alanlarından gönderilenler güncellenir. Atama için 6.6, durum için 6.5 kullanılır.
+**İstek:** `title`, `description`, `start_date`, `due_date`, `priority`, `story_points`, `label_ids`, `sprint_id` alanlarından gönderilenler güncellenir. Atama için 6.6, durum için 6.5 kullanılır. `priority: null` veya `story_points: null` gönderilirse ilgili alan temizlenir; gönderilmeyen alanlar değişmez.
 
 **Yanıt · 200:** **Task** · Hatalar: 6.2 ile aynı, ek olarak 403 `FORBIDDEN`, 404 `TASK_NOT_FOUND`
 
@@ -813,7 +816,7 @@ Aynı bağımlılığı ikinci kez eklemek listeyi değiştirmez (yine 201), var
 ### 7.2 Takvim
 `GET /projects/{project_id}/calendar?from=2026-10-01&to=2026-10-31` · Proje üyesi · US-016 · FR-044 · Sprint 5
 
-`from` ve `to` zorunlu, aralık en fazla 93 gün. Başlangıç veya teslim tarihi bu aralıkta olan aktif görevler döner.
+`from` ve `to` zorunlu, aralık en fazla 93 gün. Tarihleri bu aralıkla kesişen aktif görevler döner: başlangıcı aralıktan önce, teslimi aralıktan sonra olan görev de dahildir. Yalnızca teslim tarihi olan görev, teslim tarihi aralıktaysa döner; tarihsiz görevler dönmez.
 
 **Yanıt · 200**
 ```json
@@ -857,7 +860,7 @@ Başlangıç ve teslim tarihi olan aktif görevler, alt görevleri ve bağımlı
 }
 ```
 
-`progress_percent`: Alt görevi varsa tamamlanan alt görev oranı; yoksa `DONE` ise 100, değilse 0.
+`progress_percent`: Aktif alt görevi varsa (onay bekleyen ve reddedilen alt görevler sayılmaz) bunlar içinde `DONE` olanların oranı; yoksa `DONE` ise 100, değilse 0. Kanban kartındaki `subtask_count` / `subtask_done_count` ile aynı tanım kullanılır (bkz. 1.7).
 
 ---
 
@@ -968,7 +971,7 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 }
 ```
 
-`upcoming_tasks`: Kullanıcıya atanmış, teslim tarihi en yakın 5 aktif **Task**.
+`upcoming_tasks`: Kullanıcıya atanmış, `DONE` olmayan aktif görevlerden teslim tarihi en yakın 5 **Task**. Teslim tarihi olmayan görevler listelenmez.
 
 ### 10.2 Kişi bazlı rapor
 `GET /projects/{project_id}/reports/members?sprint_id=2` · Yönetici · US-023 · FR-062 · Sprint 6
@@ -1157,6 +1160,7 @@ Kullanıcıya atanmış, `DONE` olmayan ve teslim tarihine 3 gün veya daha az k
 
 - **Hiçbir LLM uç noktası veritabanına yazmaz** (FR-078, FR-086). Uç noktalar yalnızca **öneri** döndürür. Kullanıcı öneriyi onaylarsa frontend normal uç noktaları (ör. 6.2 Görev oluştur) çağırır.
 - Backend önce birincil servise (Groq) gider; 10 saniye içinde yanıt alamazsa yedek servise (Gemini) geçer (FR-083).
+- Canlı ortamda yedek servis kapalıdır (`GEMINI_API_KEY` boş): gerçek proje verisi Gemini'ye gönderilmez, Groq yanıt vermezse doğrudan 503 döner. Yedeğe geçiş yerel ve demo ortamında gösterilir.
 - İki servis de yanıt vermezse **503** döner (FR-084):
   ```json
   { "error": { "code": "LLM_UNAVAILABLE", "message": "Yapay zekâ özelliği şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin.", "fields": null, "details": null } }
