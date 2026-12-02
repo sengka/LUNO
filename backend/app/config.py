@@ -41,6 +41,28 @@ class Settings(BaseSettings):
     LLM_MAX_INPUT_CHARS: int = 12000  # #288: modele giden kullanıcı verisinin en fazla uzunluğu (karakter)
     LLM_MAX_OUTPUT_TOKENS: int = 2048  # #288: modelin üretebileceği en fazla token
 
+    # E-posta (US-027; ileride US-036, US-038). "console": gönderilmez, terminale yazılır
+    # (geliştirme, testler). "brevo": Brevo HTTP API'si (canlı ortam). Anahtar yalnızca backend'de.
+    EMAIL_BACKEND: Literal["console", "brevo"] = "console"
+    BREVO_API_KEY: str = ""
+    EMAIL_FROM: str = ""  # Brevo'da doğrulanmış gönderen adresi
+    EMAIL_FROM_NAME: str = "LUNO"
+    EMAIL_TIMEOUT_SECONDS: float = 10.0
+
+    @model_validator(mode="after")
+    def validate_email_settings(self):
+        if self.EMAIL_BACKEND == "brevo":
+            missing = [
+                name
+                for name, value in (("BREVO_API_KEY", self.BREVO_API_KEY), ("EMAIL_FROM", self.EMAIL_FROM))
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError(
+                    "EMAIL_BACKEND=brevo için şu ortam değişkenleri gerekli: " + ", ".join(missing)
+                )
+        return self
+
     @model_validator(mode="after")
     def validate_storage_settings(self):
         if self.STORAGE_BACKEND == "supabase":

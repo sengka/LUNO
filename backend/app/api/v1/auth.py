@@ -1,9 +1,8 @@
 from datetime import datetime, timedelta, timezone
-import logging
 from pathlib import PurePath
 import secrets
 import uuid
-from fastapi import APIRouter, Depends, File, UploadFile, status, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -37,8 +36,7 @@ from app.api.deps import get_current_user, get_raw_token
 from app.config import settings
 from app.services.file_validation import clean_filename, detect_mime_type
 from app.services.storage import StorageError, get_storage
-
-logger = logging.getLogger(__name__)
+from app.services.email import get_email_service, password_reset_email, send_email_safely
 
 AVATAR_MAX_BYTES = 2 * 1024 * 1024  # 2 MB (sözleşme 3.6)
 ALLOWED_AVATAR_MIME_TO_EXT = {
@@ -246,11 +244,16 @@ def get_avatar(filename: str, storage=Depends(get_storage)):
 )
 def forgot_password(
     body: ForgotPasswordRequest,
-    db: Session = Depends(get_db)
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    email_service=Depends(get_email_service),
 ):
     """
-    Kayıtlı e-posta için 30 dakika geçerli tek kullanımlık şifre sıfırlama token'ı oluşturur (FR-008).
+    Kayıtlı e-posta için 30 dakika geçerli tek kullanımlık şifre sıfırlama token'ı oluşturur (FR-008)
+    ve yenileme bağlantısını e-postayla gönderir.
     Hesap bilgisi sızdırmamak için e-posta kayıtlı olmasa da aynı 202 yanıtını döner.
+    E-posta yanıttan sonra arka planda gönderilir; gönderim başarısız olsa da yanıt değişmez
+    (hata günlüğe yazılır, bağlantı ve alıcı adresi yazılmaz).
     """
     normalized_email = body.email.strip().lower()
     user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
@@ -267,7 +270,8 @@ def forgot_password(
         db.add(reset_token)
         db.commit()
         reset_url = f"{settings.FRONTEND_URL.rstrip('/')}/sifre-yenile?token={token_value}"
-        logger.info("Şifre yenileme bağlantısı (%s): %s", user.email, reset_url)
+        message = password_reset_email(user.email, user.full_name, reset_url, RESET_TOKEN_TTL_MINUTES)
+        background_tasks.add_task(send_email_safely, email_service, message)
 
     return ForgotPasswordResponse(
         message="E-posta adresiniz kayıtlıysa şifre yenileme bağlantısı gönderildi."
