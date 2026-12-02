@@ -160,7 +160,7 @@ Backend'in **Environment** bölümünde:
 
 Frontend'in **Environment** bölümünde `VITE_API_URL` değerini backend URL'si ve `/api/v1` ile ayarlayın. Vite bu adresi derleme sırasında pakete eklediği için değişiklikten sonra frontend'i yeniden deploy edin. Frontend API adresini ve backend'in CORS değişkenlerini servislerin oluşturduğu gerçek URL'lere göre doldurun.
 
-Backend başlangıçta `alembic upgrade head` çalıştırır. Canlı veritabanına **`python -m app.seed` çalıştırmayın**; bu komut herkesçe bilinen demo hesaplarını ekler. API'nin `https://<backend-adresi>/health` adresi `{"status":"ok"}` döndürmelidir.
+Backend başlangıçta `alembic upgrade head` çalıştırır. Canlı veritabanına **`python -m app.seed` çalıştırmayın**; bu komut herkesçe bilinen demo hesaplarını ekler. Final demosu için canlıya güvenle yüklenebilen ayrı bir demo verisi vardır: `python -m app.demo_seed` (adımlar, yedek alma ve geri yükleme: [docs/demo/canli-demo-verisi.md](docs/demo/canli-demo-verisi.md)). API'nin `https://<backend-adresi>/health` adresi `{"status":"ok"}` döndürmelidir.
 
 #### Canlı adresler
 
