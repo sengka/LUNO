@@ -176,6 +176,22 @@ Backend, FastAPI uygulamasının yaşam döngüsüne bağlı APScheduler 3.x `As
 
 APScheduler 3.x zamanlayıcısı her uygulama sürecinde ayrı çalışır. Bu nedenle Render'da backend örnek sayısını **1** tutun; yatay çoğaltma yapılacaksa zamanlanmış işler ayrı bir worker servisine taşınmalı ve dağıtık koordinasyon eklenmelidir. Yayından sonra Render'da `Zamanlanmış işler başlatıldı` ve dakikada bir `Zamanlanmış iş altyapısı çalışıyor.` loglarını kontrol edin. Bu örnek iş, Render servisi uykuya geçerse çalışmaz; sürekli zamanlama garantisi vermez.
 
+### E-posta (Brevo)
+
+Şifre sıfırlama bağlantısı (US-027) e-postayla gönderilir. Backend, e-postayı [Brevo](https://www.brevo.com) HTTP API'si üzerinden gönderir; SMTP kullanılmadığı için barındırma ortamının SMTP portlarına bağlı değildir. Anahtar yalnızca backend ortamında tutulur, frontend'e konmaz.
+
+- **Yerel geliştirme ve testler:** `EMAIL_BACKEND=console` (varsayılan). E-posta gönderilmez; içeriği (şifre yenileme bağlantısı dahil) backend'in çalıştığı terminale yazılır.
+- **Canlı ortam:** Brevo'da hesap açın, gönderen olarak kullanılacak adresi Brevo panelinde doğrulayın (gönderenler / senders bölümü) ve bir API anahtarı oluşturun (SMTP & API bölümü). Ardından Render'da backend'in **Environment** bölümüne aşağıdakileri birlikte ekleyin:
+
+| Değişken | Değer |
+|---|---|
+| `EMAIL_BACKEND` | `brevo` |
+| `BREVO_API_KEY` | Brevo API anahtarı (gizli; GitHub'a veya sohbete yazılmaz) |
+| `EMAIL_FROM` | Brevo'da doğrulanmış gönderen adresi |
+| `EMAIL_FROM_NAME` | `LUNO` (isteğe bağlı) |
+
+`EMAIL_BACKEND=brevo` olup `BREVO_API_KEY` veya `EMAIL_FROM` boşsa backend başlamaz; bu yüzden üçünü aynı anda girin. Gönderim başarısız olursa "Şifremi unuttum" yanıtı değişmez, hata backend günlüğüne yazılır; gönderilen e-postalar Brevo panelinde de görülebilir. Gönderen adresi alan adına sahip olunmayan bir adres olduğunda e-postalar spam klasörüne düşebilir; canlıya aldıktan sonra bir kez deneyin.
+
 ### Backend
 
 Gereksinim: Python 3.11 veya üzeri. Komutlar `backend/` klasöründe çalıştırılır.
