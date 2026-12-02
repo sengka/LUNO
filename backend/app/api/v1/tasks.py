@@ -10,7 +10,13 @@ from app.models.project import Project
 from app.models.task import Task
 from app.models.label import Label
 from app.models.project_member import ProjectMember
-from app.models.enums import ACTIVE_TASK_STATUSES, NotificationType, RiskLevel, TaskStatus
+from app.models.enums import (
+    ACTIVE_TASK_STATUSES,
+    NotificationType,
+    Priority,
+    RiskLevel,
+    TaskStatus,
+)
 from app.models.notification import Notification
 from app.schemas.task import (
     TaskCreateRequest,
@@ -18,6 +24,9 @@ from app.schemas.task import (
     TaskLabel,
     TaskStatusUpdateRequest,
     TaskAssigneeUpdateRequest,
+    TaskApproveRequest,
+    TaskRejectRequest,
+    TaskDependencyRequest,
     TaskResponse,
     TaskListResponse,
     BoardColumn,
@@ -29,7 +38,9 @@ from app.schemas.task import (
     GanttResponse,
 )
 from app.services.capacity import ensure_assignment_capacity
-from app.services.tasks import create_task
+from app.services.dependencies import add_dependency, remove_dependency
+from app.services.ordering import move_task
+from app.services.tasks import create_task, priority_rank
 from app.services.sprints import validate_sprint_for_project
 from app.services.risk import (
     RISKABLE_STATUSES,
@@ -46,6 +57,7 @@ from app.core.exceptions import (
     ProjectNotFoundException,
     TaskNotFoundException,
     TaskNotActiveException,
+    TaskNotPendingException,
     NotTaskAssigneeException,
     AssigneeNotMemberException,
     ForbiddenException,
@@ -69,6 +81,77 @@ def _user_summary(user: User | None) -> UserSummary | None:
     return UserSummary(id=user.id, full_name=user.full_name, avatar_url=user.avatar_url)
 
 
+def _validation_error(field: str, message: str) -> CustomAPIException:
+    return CustomAPIException(
+        status_code=422,
+        code="VALIDATION_ERROR",
+        message="Lütfen hatalı alanları düzeltin.",
+        fields={field: message},
+    )
+
+
+def _parse_status_filter(raw: str | None) -> list[str]:
+    """`status` parametresini ayrıştırır (6.1). Geçersiz değerde 422 VALIDATION_ERROR."""
+    if not raw:
+        return []
+    values = [value.strip().upper() for value in raw.split(",") if value.strip()]
+    allowed = {status_value.value for status_value in TaskStatus}
+    invalid = [value for value in values if value not in allowed]
+    if invalid:
+        raise _validation_error(
+            "status",
+            f"Geçersiz durum: {', '.join(invalid)}. Geçerli değerler: {', '.join(sorted(allowed))}.",
+        )
+    return values
+
+
+def _parse_priority_filter(raw: str | None) -> list[str]:
+    """`priority` parametresini ayrıştırır (6.1); virgülle birden fazla değer kabul eder."""
+    if not raw:
+        return []
+    values = [value.strip().upper() for value in raw.split(",") if value.strip()]
+    allowed = {priority.value for priority in Priority}
+    invalid = [value for value in values if value not in allowed]
+    if invalid:
+        raise _validation_error(
+            "priority",
+            f"Geçersiz öncelik: {', '.join(invalid)}. Geçerli değerler: {', '.join(sorted(allowed))}.",
+        )
+    return values
+
+
+def _turkish_lower(text: str) -> str:
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def _turkish_upper(text: str) -> str:
+    return text.replace("ı", "I").replace("i", "İ").upper()
+
+
+def _like_escape(text: str) -> str:
+    """LIKE joker karakterlerini kaçırır: kullanıcının yazdığı % ve _ düz metin sayılır."""
+    return text.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+
+
+def _title_search_filter(raw: str):
+    """Görev adında büyük/küçük harf duyarsız kısmi arama koşulu (FR-041).
+
+    - Kullanıcının yazdığı `%` ve `_` joker değil düz metindir; aksi hâlde "%" aramak
+      bütün görevleri getirirdi.
+    - `ILIKE` yalnızca ASCII harfleri katlar (SQLite'ta Türkçe harfler hiç katlanmaz),
+      bu yüzden terimin Türkçe küçük ve büyük harfli biçimleri de aranır: "GİRİŞ"
+      yazan da "Giriş ekranı" görevini bulur.
+    """
+    term = raw.strip()
+    variants = {term, _turkish_lower(term), _turkish_upper(term)}
+    return or_(
+        *[
+            Task.title.ilike(f"%{_like_escape(variant)}%", escape="\\")
+            for variant in sorted(variants)
+        ]
+    )
+
+
 def _risk_level_value(
     task: Task,
     *,
@@ -86,8 +169,6 @@ def build_task_response(
     today: date | None = None,
 ) -> TaskResponse:
     """Task modelini sözleşme 2. bölümdeki Task nesnesine çevirir.
-
-    Henüz tablosu olmayan alanlar (depends_on) boş/0 döner.
 
     risk_level her istekte hesaplanır, veritabanına yazılmaz (bölüm 12.1, FR-070 – FR-072).
     Çok görev dönen uç noktalar, her görev için ayrı sorgu atılmasın diye
@@ -110,10 +191,11 @@ def build_task_response(
         assignee=_user_summary(task.assignee),
         created_by=_user_summary(task.created_by),
         sprint_id=task.sprint_id,
+        position=task.position,
         labels=[TaskLabel.model_validate(label) for label in task.labels],
         subtask_count=len(subtasks),
         subtask_done_count=sum(1 for st in subtasks if st.status == TaskStatus.DONE),
-        depends_on=[],
+        depends_on=[dependency.id for dependency in task.depends_on_tasks],
         risk_level=_risk_level_value(task, open_task_counts=open_task_counts, today=today),
         comment_count=len(task.comments) if hasattr(task, "comments") and task.comments is not None else 0,
         file_count=len(task.files) if task.files is not None else 0,
@@ -171,7 +253,7 @@ def list_project_tasks(
     search: Optional[str] = Query(None, description="Görev adında arama"),
     assignee_id: Optional[int] = Query(None, description="Atanan kişi"),
     status: Optional[str] = Query(None, description="Durum (virgülle birden fazla: TODO,IN_PROGRESS)"),
-    priority: Optional[str] = Query(None, description="Öncelik"),
+    priority: Optional[str] = Query(None, description="Öncelik (virgülle birden fazla: ORTA,YUKSEK)"),
     label_id: Optional[int] = Query(None, description="Etiket"),
     sprint_id: Optional[int] = Query(None, description="Sprint"),
     parent_id: Optional[int] = Query(None, description="Alt görevler için ana görev id'si"),
@@ -187,7 +269,12 @@ def list_project_tasks(
     - Proje yoksa 404 PROJECT_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - parent_id verilmezse sadece ana görevler döner.
-    - include_pending false ise ONAY_BEKLIYOR ve REDDEDILDI görevler filtrelenir.
+    - include_pending false ise ONAY_BEKLIYOR ve REDDEDILDI görevler filtrelenir; ancak
+      status açıkça verilmişse o filtre geçerlidir (US-034).
+    - Geçersiz status veya priority değerinde 422 VALIDATION_ERROR.
+    - search görev adında kısmi arama yapar; % ve _ düz metin sayılır.
+    - Sıralama: alt görevlerde (parent_id verilmişse) önceliğe göre yüksekten düşüğe,
+      önceliği olmayan en sonda (US-046); ana görevlerde en yeniden eskiye.
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -208,24 +295,26 @@ def list_project_tasks(
     else:
         query = query.filter(Task.parent_id.is_(None))
 
-    if not include_pending:
+    status_filter = _parse_status_filter(status)
+    priority_filter = _parse_priority_filter(priority)
+
+    if status_filter:
+        # Durum açıkça istenmişse o filtre geçerlidir: "Onay bekliyor" filtresi
+        # include_pending gönderilmese de çalışır (US-034, FR-041).
+        query = query.filter(Task.status.in_(status_filter))
+    elif not include_pending:
         query = query.filter(
             Task.status.notin_([TaskStatus.ONAY_BEKLIYOR, TaskStatus.REDDEDILDI])
         )
 
-    if search:
-        query = query.filter(Task.title.ilike(f"%{search.strip()}%"))
+    if search and search.strip():
+        query = query.filter(_title_search_filter(search))
 
     if assignee_id is not None:
         query = query.filter(Task.assignee_id == assignee_id)
 
-    if status:
-        status_list = [s.strip() for s in status.split(",") if s.strip()]
-        if status_list:
-            query = query.filter(Task.status.in_(status_list))
-
-    if priority:
-        query = query.filter(Task.priority == priority)
+    if priority_filter:
+        query = query.filter(Task.priority.in_(priority_filter))
 
     if sprint_id is not None:
         query = query.filter(Task.sprint_id == sprint_id)
@@ -234,7 +323,14 @@ def list_project_tasks(
         query = query.filter(Task.labels.any(Label.id == label_id))
 
     total = query.count()
-    tasks = query.order_by(Task.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    # Alt görev listesi önceliğe göre sıralanır (US-046, FR-039): yüksek önce, önceliği
+    # olmayan en sonda; eşitlikte eklenme sırası. Ana görev listesi en yeniden eskiye kalır.
+    order = (
+        [priority_rank().desc(), Task.id.asc()]
+        if parent_id is not None
+        else [Task.id.desc()]
+    )
+    tasks = query.order_by(*order).offset((page - 1) * limit).limit(limit).all()
 
     open_task_counts = load_open_task_counts(db, tasks)
     return TaskListResponse(
@@ -264,6 +360,7 @@ def get_project_board(
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yalnızca aktif ana görevler döner (TODO, IN_PROGRESS, REVIEW_TESTING, DONE).
     - 4 sütun her zaman tanımlı sırada döner (TODO, IN_PROGRESS, REVIEW_TESTING, DONE).
+    - Sütundaki kartlar position alanına göre sıralanır (#188); 6.5 ile değiştirilir.
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -293,7 +390,8 @@ def get_project_board(
     if sprint_id is not None:
         query = query.filter(Task.sprint_id == sprint_id)
 
-    tasks = query.order_by(Task.id.asc()).all()
+    # Sütun içi sıra position alanında tutulur (#188, FR-042); eşitlikte eklenme sırası.
+    tasks = query.order_by(Task.position.asc(), Task.id.asc()).all()
 
     open_task_counts = load_open_task_counts(db, tasks)
     tasks_by_status = {s.value: [] for s in active_statuses}
@@ -409,7 +507,7 @@ def get_project_gantt(
     - Yalnızca başlangıç ve teslim tarihi olan aktif görevler (TODO, IN_PROGRESS, REVIEW_TESTING, DONE) döner.
     - Alt görevler de döner.
     - progress_percent: Alt görevi varsa tamamlanan alt görev oranı; yoksa DONE ise 100.0, değilse 0.0.
-    - depends_on: Sprint 9'a kadar boş liste [].
+    - depends_on: Görevin beklediği görevlerin id listesi (US-047, FR-040).
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -460,7 +558,7 @@ def get_project_gantt(
                 progress_percent=progress,
                 status=t.status.value,
                 parent_id=t.parent_id,
-                depends_on=[],
+                depends_on=[dependency.id for dependency in t.depends_on_tasks],
             )
         )
 
@@ -797,6 +895,8 @@ def update_task_status(
     Erişim: görevin atandığı kişi veya Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
     - Yetkisi yoksa 403 NOT_TASK_ASSIGNEE
     - Onay bekleyen veya reddedilen görevde 400 TASK_NOT_ACTIVE
+    - position verilirse görev hedef sütunda o sıraya taşınır (#188, FR-043); verilmezse
+      sütunun sonuna eklenir. Sütundaki görev sayısından büyük sıra sona yerleştirir.
     """
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
@@ -824,12 +924,199 @@ def update_task_status(
             task.completed_at = now
     else:
         task.completed_at = None
-    task.status = new_status
+    # Durumu ve sütun içindeki sırayı birlikte günceller (#188); position verilmezse sona.
+    move_task(db, task, new_status, status_in.position)
     task.updated_at = now
     db.commit()
     db.refresh(task)
 
     return build_task_response(task)
+
+
+def _task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
+    """Görevi yönetici için getirir: 404 TASK_NOT_FOUND, 403 PROJECT_ACCESS_DENIED / FORBIDDEN."""
+    task = db.query(Task).filter(Task.id == task_id).first()
+    if not task:
+        raise TaskNotFoundException()
+
+    member = (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == task.project_id, ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    if not member:
+        raise ProjectAccessDeniedException()
+
+    if current_user.role != SystemRole.YONETICI.value:
+        raise ForbiddenException("Bu işlem için yetkiniz yok.")
+
+    return task
+
+
+def _pending_task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
+    """Onay bekleyen görevi yönetici için getirir (6.8, 6.9).
+
+    `_task_for_admin` kurallarına ek olarak görev ONAY_BEKLIYOR değilse 400 TASK_NOT_PENDING.
+    """
+    task = _task_for_admin(task_id, current_user, db)
+    if task.status != TaskStatus.ONAY_BEKLIYOR:
+        raise TaskNotPendingException()
+    return task
+
+
+def _notify_proposer(
+    db: Session,
+    task: Task,
+    current_user: User,
+    notification_type: NotificationType,
+    message: str,
+    created_at: datetime,
+) -> None:
+    """Öneriyi yapan kişiye bildirim ekler (FR-051); kendi işlemi için bildirim gitmez."""
+    proposer_id = task.created_by_id
+    if proposer_id is None or proposer_id == current_user.id:
+        return
+    db.add(
+        Notification(
+            user_id=proposer_id,
+            type=notification_type,
+            message=message,
+            project_id=task.project_id,
+            task_id=task.id,
+            is_read=False,
+            created_at=created_at,
+        )
+    )
+
+
+@router.post(
+    "/tasks/{task_id}/approve",
+    response_model=TaskResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Önerilen görevi onayla (US-031 / 6.8)",
+)
+def approve_task(
+    task_id: int,
+    approve_in: TaskApproveRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Onay bekleyen görevi onaylar (US-031, FR-027, FR-028, sözleşme 6.8).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
+    - Yönetici değilse 403 FORBIDDEN
+    - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
+    - İstek gövdesi isteğe bağlıdır; verilen title, priority ve story_points göreve işlenir (FR-027).
+    - Görev TODO durumuna geçer (FR-028), öneren kişiye TASK_APPROVED bildirimi gider (FR-051).
+    """
+    task = _pending_task_for_admin(task_id, current_user, db)
+
+    changes = (approve_in or TaskApproveRequest()).model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in changes.items():
+        setattr(task, field, value)
+
+    now = datetime.now(timezone.utc)
+    # Onaylanan görev TODO sütununun sonuna düşer (#188).
+    move_task(db, task, TaskStatus.TODO)
+    task.updated_at = now
+    _notify_proposer(
+        db,
+        task,
+        current_user,
+        NotificationType.TASK_APPROVED,
+        f"{current_user.full_name} '{task.title}' görevini onayladı.",
+        now,
+    )
+    db.commit()
+    db.refresh(task)
+    return build_task_response(task)
+
+
+@router.post(
+    "/tasks/{task_id}/reject",
+    response_model=TaskResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Önerilen görevi reddet (US-031 / 6.9)",
+)
+def reject_task(
+    task_id: int,
+    reject_in: TaskRejectRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Onay bekleyen görevi reddeder (US-031, FR-027, FR-029, sözleşme 6.9).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
+    - Yönetici değilse 403 FORBIDDEN
+    - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
+    - Görev REDDEDILDI durumuna geçer (FR-029), öneren kişiye TASK_REJECTED bildirimi gider;
+      `reason` verilmişse bildirim mesajına eklenir.
+    """
+    task = _pending_task_for_admin(task_id, current_user, db)
+
+    now = datetime.now(timezone.utc)
+    move_task(db, task, TaskStatus.REDDEDILDI)
+    task.updated_at = now
+
+    reason = (reject_in or TaskRejectRequest()).reason
+    message = f"{current_user.full_name} '{task.title}' görevini reddetti."
+    if reason:
+        message = f"{message} Sebep: {reason}"
+    _notify_proposer(db, task, current_user, NotificationType.TASK_REJECTED, message, now)
+    db.commit()
+    db.refresh(task)
+    return build_task_response(task)
+
+
+@router.post(
+    "/tasks/{task_id}/dependencies",
+    response_model=TaskResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Bağımlılık ekle (US-047 / 6.12)",
+)
+def create_task_dependency(
+    task_id: int,
+    dependency_in: TaskDependencyRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Görevin başka bir görevin bitmesini beklemesini kaydeder (US-047, FR-040, sözleşme 6.12).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev veya bağımlılık görevi yoksa 404 TASK_NOT_FOUND
+    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
+    - Görevler farklı projelerdeyse 400 DIFFERENT_PROJECT
+    - Bağımlılık döngü oluşturuyorsa (kendisi dâhil) 400 CIRCULAR_DEPENDENCY
+    - Aynı bağımlılık ikinci kez eklenirse liste değişmez, yine 201 döner.
+    """
+    task = _task_for_admin(task_id, current_user, db)
+    task = add_dependency(db, task, dependency_in.depends_on_id)
+    return build_task_response(task)
+
+
+@router.delete(
+    "/tasks/{task_id}/dependencies/{depends_on_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Bağımlılığı kaldır (US-047 / 6.12)",
+)
+def delete_task_dependency(
+    task_id: int,
+    depends_on_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Görevin bağımlılığını kaldırır (US-047, FR-040, sözleşme 6.12).
+    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    - Görev yoksa 404 TASK_NOT_FOUND
+    - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
+    - Bağımlılık zaten yoksa sonuç aynıdır: 204 döner.
+    """
+    task = _task_for_admin(task_id, current_user, db)
+    remove_dependency(db, task, depends_on_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

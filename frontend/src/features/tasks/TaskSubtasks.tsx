@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FormField } from '@/components/form/FormField'
@@ -10,11 +10,17 @@ import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { taskKeys, tasksApi } from './api'
-import type { CreateSubtaskInput, Task, TaskStatus } from './types'
+import { PRIORITY_LABELS } from './types'
+import type { CreateSubtaskInput, Task, TaskPriority, TaskStatus } from './types'
 
 const statusLabels: Record<TaskStatus, string> = {
   TODO: 'Yapılacak', IN_PROGRESS: 'Devam ediyor', REVIEW_TESTING: 'İnceleme / Test',
   DONE: 'Tamamlandı', ONAY_BEKLIYOR: 'Onay bekliyor', REDDEDILDI: 'Reddedildi',
+}
+
+interface SubtaskFormValues {
+  title: string
+  priority: TaskPriority | null
 }
 
 export function TaskSubtasks({ task }: { task: Task }) {
@@ -22,7 +28,8 @@ export function TaskSubtasks({ task }: { task: Task }) {
   const [error, setError] = useState<string | null>(null)
   const submitting = useRef(false)
   const client = useQueryClient()
-  const form = useForm<CreateSubtaskInput>({ defaultValues: { title: '' } })
+  // Öncelik seçilmezse alan hiç gönderilmez (6.10: isteğe bağlı alan).
+  const form = useForm<SubtaskFormValues>({ defaultValues: { title: '', priority: null } })
   const query = useQuery({
     queryKey: taskKeys.subtasks(task.id, page),
     queryFn: () => tasksApi.listSubtasks(task.project_id, task.id, page),
@@ -53,11 +60,13 @@ export function TaskSubtasks({ task }: { task: Task }) {
     },
     onSettled: () => { submitting.current = false },
   })
-  const submit = (input: CreateSubtaskInput) => {
+  const submit = (values: SubtaskFormValues) => {
     if (submitting.current || task.parent_id !== null) return
     submitting.current = true
     setError(null)
-    creation.mutate({ title: input.title.trim() })
+    const input: CreateSubtaskInput = { title: values.title.trim() }
+    if (values.priority !== null) input.priority = values.priority
+    creation.mutate(input)
   }
   if (task.parent_id !== null) return <p className="mt-8 text-sm text-muted-foreground">Alt görevlere alt görev eklenemez.</p>
   const progress = task.subtask_count > 0
@@ -81,7 +90,10 @@ export function TaskSubtasks({ task }: { task: Task }) {
           <ul className="grid gap-3">
             {query.data.items.map((subtask) => <li key={subtask.id} className="flex flex-wrap items-start justify-between gap-2">
               <Link to={`/gorevler/${subtask.id}`} className={`min-w-0 break-words underline underline-offset-4 ${subtask.status === 'DONE' ? 'text-muted-foreground line-through' : ''}`}>{subtask.title}</Link>
-              <span className="text-xs text-muted-foreground">{statusLabels[subtask.status]}</span>
+              <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                {subtask.priority && <span className="rounded-md bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">{PRIORITY_LABELS[subtask.priority]}</span>}
+                {statusLabels[subtask.status]}
+              </span>
             </li>)}
           </ul>
         )}
@@ -92,10 +104,20 @@ export function TaskSubtasks({ task }: { task: Task }) {
         </nav>}
       </>}
       <form onSubmit={(event) => void form.handleSubmit(submit)(event)} noValidate className="grid gap-3">
-        <fieldset disabled={creation.isPending}>
+        <fieldset disabled={creation.isPending} className="grid gap-3 sm:grid-cols-2">
           <FormField id="subtask-title" label="Yeni alt görev" error={form.formState.errors.title?.message}>
             <Input id="subtask-title" aria-invalid={!!form.formState.errors.title} aria-describedby={form.formState.errors.title ? 'subtask-title-error' : undefined}
               {...form.register('title', { validate: (value) => value.trim().length >= 2 && value.trim().length <= 200 || 'Alt görev başlığı 2–200 karakter olmalıdır.' })} />
+          </FormField>
+          <FormField id="subtask-priority" label="Öncelik" error={form.formState.errors.priority?.message}>
+            <Controller name="priority" control={form.control} render={({ field }) => (
+              <select id="subtask-priority" ref={field.ref} onBlur={field.onBlur}
+                value={field.value ?? ''} onChange={(event) => field.onChange(event.target.value === '' ? null : event.target.value as TaskPriority)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm">
+                <option value="">Belirtilmedi</option>
+                {Object.entries(PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            )} />
           </FormField>
         </fieldset>
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}

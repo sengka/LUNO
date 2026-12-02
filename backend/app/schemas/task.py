@@ -17,10 +17,17 @@ class TaskStatusUpdateEnum(str, Enum):
 
 
 class TaskStatusUpdateRequest(BaseModel):
-    """PATCH /tasks/{id}/status istek gövdesi."""
+    """PATCH /tasks/{id}/status istek gövdesi (6.5).
+
+    `position` Kanban sütunu içindeki sırayı belirler (#188): sütun içi sürükle-bırakta
+    gönderilir, gönderilmezse görev hedef sütunun sonuna eklenir.
+    """
     status: TaskStatusUpdateEnum = Field(
         ...,
         description="Yeni görev durumu (TODO, IN_PROGRESS, REVIEW_TESTING, DONE)"
+    )
+    position: Optional[int] = Field(
+        None, ge=0, description="Sütun içindeki sıra (0 = en üst); boş bırakılırsa sona eklenir"
     )
 
 
@@ -92,6 +99,51 @@ class TaskUpdateRequest(BaseModel):
         return value
 
 
+class TaskApproveRequest(BaseModel):
+    """POST /tasks/{id}/approve istek gövdesi (US-031 / 6.8).
+
+    Üç alan da isteğe bağlıdır; verilen alanlar onaylanırken göreve işlenir (FR-027).
+    """
+    title: Optional[str] = Field(None, min_length=2, max_length=200, description="Görev başlığı (2-200 karakter)")
+    priority: Optional[Priority] = None
+    story_points: Optional[int] = Field(None, description="Yalnızca 1, 2, 3, 5, 8, 13 (FR-036)")
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            raise ValueError("Görev başlığı zorunludur.")
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Görev başlığı zorunludur.")
+        return value
+
+    @field_validator("story_points")
+    @classmethod
+    def check_story_points(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and value not in STORY_POINT_VALUES:
+            raise ValueError("Efor puanı 1, 2, 3, 5, 8 veya 13 olmalıdır.")
+        return value
+
+
+class TaskRejectRequest(BaseModel):
+    """POST /tasks/{id}/reject istek gövdesi (US-031 / 6.9). `reason` isteğe bağlıdır."""
+    reason: Optional[str] = Field(None, max_length=500, description="Reddetme sebebi (en fazla 500 karakter)")
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class TaskDependencyRequest(BaseModel):
+    """POST /tasks/{id}/dependencies istek gövdesi (US-047 / 6.12)."""
+    depends_on_id: int = Field(..., description="Bu görevin bitmesini beklediği görevin id'si")
+
+
 class TaskLabel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -117,6 +169,7 @@ class TaskResponse(BaseModel):
     assignee: Optional[UserSummary] = None
     created_by: Optional[UserSummary] = None
     sprint_id: Optional[int] = None
+    position: int = 0
     labels: List[TaskLabel] = []
     subtask_count: int = 0
     subtask_done_count: int = 0
