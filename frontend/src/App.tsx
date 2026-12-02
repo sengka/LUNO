@@ -2,6 +2,9 @@ import { ReportsPage } from '@/pages/ReportsPage'
 import { Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { AuthPage } from '@/features/auth/AuthPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
+import { ProfilePage } from '@/features/profile/ProfilePage'
 import {
   AdminRoute,
   GuestRoute,
@@ -21,6 +24,8 @@ export default function App() {
       <Route element={<GuestRoute />}>
         <Route path="/giris" element={<AuthPage />} />
         <Route path="/kayit" element={<AuthPage />} />
+        <Route path="/sifremi-unuttum" element={<ForgotPasswordPage />} />
+        <Route path="/sifre-yenile" element={<ResetPasswordPage />} />
       </Route>
 
       <Route element={<ProtectedRoute />}>
@@ -35,6 +40,7 @@ export default function App() {
           <Route path="/davet/:token" element={<InviteAcceptPage />} />
           <Route path="/gorevler/:taskId" element={<TaskDetailPage />} />
           <Route path="/bildirimler" element={<NotificationsPage />} />
+          <Route path="/profil" element={<ProfilePage />} />
 
           <Route element={<AdminRoute />}>
             <Route path="/projeler/:projectId/raporlar" element={<ReportsPage />} />

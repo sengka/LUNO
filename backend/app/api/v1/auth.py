@@ -1,15 +1,23 @@
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, status, Response
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import secrets
+import uuid
+from fastapi import APIRouter, Depends, File, UploadFile, status, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.user import User, RevokedToken, SystemRole
+from app.models.user import User, RevokedToken, PasswordResetToken, SystemRole
 from app.schemas.user import (
     UserRegisterRequest,
     LoginRequest,
     UserResponse,
-    TokenResponse
+    TokenResponse,
+    UserProfileUpdateRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    ResetPasswordRequest,
 )
 from app.core.security import (
     get_password_hash,
@@ -19,10 +27,22 @@ from app.core.security import (
 )
 from app.core.exceptions import (
     EmailAlreadyExistsException,
-    InvalidCredentialsException
+    InvalidCredentialsException,
+    FileTooLargeException,
+    UnsupportedFileTypeException,
+    ResetTokenInvalidException,
 )
 from app.api.deps import get_current_user, get_raw_token
 from app.config import settings
+
+AVATAR_MAX_BYTES = 2 * 1024 * 1024  # 2 MB (sözleşme 3.6)
+ALLOWED_AVATAR_MIME_TO_EXT = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+}
+ALLOWED_AVATAR_EXTS = {".png", ".jpg", ".jpeg"}
+AVATAR_UPLOAD_DIR = Path(__file__).resolve().parents[3] / "uploads" / "avatars"
+RESET_TOKEN_TTL_MINUTES = 30
 
 router = APIRouter(prefix="/auth", tags=["Kimlik Doğrulama"])
 
@@ -129,3 +149,146 @@ def get_me(
     Geçerli token'a sahip oturumdaki kullanıcının profil bilgilerini döndürür.
     """
     return current_user
+
+
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Profili ve Temayı Düzenle (US-028 / US-049 / 3.5)"
+)
+def update_me(
+    profile_in: UserProfileUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Oturumdaki kullanıcının ad soyad (FR-009) ve/veya tema tercihini (FR-065) günceller.
+    Yalnızca oturumdaki kendi profilini güncelleyebilir.
+    """
+    if profile_in.full_name is not None:
+        current_user.full_name = profile_in.full_name.strip()
+    if profile_in.theme is not None:
+        current_user.theme = profile_in.theme
+
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.put(
+    "/me/avatar",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Profil Fotoğrafı Yükle (US-028 / 3.6)"
+)
+async def upload_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Oturumdaki kullanıcının profil fotoğrafını günceller (FR-009).
+    Yalnızca PNG veya JPG, en fazla 2 MB.
+    """
+    ext = Path(file.filename or "").suffix.lower()
+    content_type = (file.content_type or "").lower()
+    if content_type not in ALLOWED_AVATAR_MIME_TO_EXT or ext not in ALLOWED_AVATAR_EXTS:
+        raise UnsupportedFileTypeException("Profil fotoğrafı PNG veya JPG olmalıdır.")
+
+    content = await file.read()
+    if len(content) > AVATAR_MAX_BYTES:
+        raise FileTooLargeException("Profil fotoğrafı en fazla 2 MB olabilir.")
+
+    AVATAR_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    safe_ext = ALLOWED_AVATAR_MIME_TO_EXT[content_type]
+    filename = f"user_{current_user.id}_{uuid.uuid4().hex}{safe_ext}"
+    (AVATAR_UPLOAD_DIR / filename).write_bytes(content)
+
+    current_user.avatar_url = f"/api/v1/auth/avatars/{filename}"
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.get(
+    "/avatars/{filename}",
+    summary="Profil Fotoğrafını Getir"
+)
+def get_avatar(filename: str):
+    """Yüklenen profil fotoğrafını döndürür."""
+    safe_name = Path(filename).name
+    target = AVATAR_UPLOAD_DIR / safe_name
+    if not target.is_file():
+        return Response(status_code=status.HTTP_404_NOT_FOUND)
+    return FileResponse(target)
+
+
+@router.post(
+    "/password/forgot",
+    response_model=ForgotPasswordResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Şifremi Unuttum (US-027 / 3.7)"
+)
+def forgot_password(
+    body: ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Kayıtlı e-posta için 30 dakika geçerli tek kullanımlık şifre sıfırlama token'ı oluşturur (FR-008).
+    Hesap bilgisi sızdırmamak için e-posta kayıtlı olmasa da aynı 202 yanıtını döner.
+    """
+    normalized_email = body.email.strip().lower()
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
+    if user:
+        now = datetime.now(timezone.utc)
+        reset_token = PasswordResetToken(
+            user_id=user.id,
+            token=secrets.token_urlsafe(32),
+            expires_at=now + timedelta(minutes=RESET_TOKEN_TTL_MINUTES),
+            used_at=None,
+            created_at=now,
+        )
+        db.add(reset_token)
+        db.commit()
+
+    return ForgotPasswordResponse(
+        message="E-posta adresiniz kayıtlıysa şifre yenileme bağlantısı gönderildi."
+    )
+
+
+@router.post(
+    "/password/reset",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Şifreyi Yenile (US-027 / 3.8)"
+)
+def reset_password(
+    body: ResetPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Geçerli ve süresi dolmamış tek kullanımlık token ile kullanıcının şifresini günceller (FR-008).
+    """
+    now = datetime.now(timezone.utc)
+    reset_token = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token == body.token)
+        .first()
+    )
+    if not reset_token or reset_token.used_at is not None:
+        raise ResetTokenInvalidException()
+
+    expires_at = reset_token.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        raise ResetTokenInvalidException()
+
+    user = db.query(User).filter(User.id == reset_token.user_id).first()
+    if not user:
+        raise ResetTokenInvalidException()
+
+    user.hashed_password = get_password_hash(body.new_password)
+    reset_token.used_at = now
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
