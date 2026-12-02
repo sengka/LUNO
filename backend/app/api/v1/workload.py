@@ -1,18 +1,16 @@
-"""Proje iş yükü (US-025, FR-073; sözleşme 12.4)."""
+"""Proje iş yükü ve dağılım önerisi (US-025, US-050; FR-073, FR-076; sözleşme 12.4)."""
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_project_member
 from app.core.exceptions import ForbiddenException
 from app.database import get_db
-from app.models.enums import OPEN_TASK_STATUSES
 from app.models.project_member import ProjectMember
-from app.models.task import Task
 from app.models.user import SystemRole, User
 from app.schemas.project import UserSummary
-from app.schemas.workload import WorkloadMember, WorkloadResponse
+from app.schemas.workload import WorkloadMember, WorkloadResponse, WorkloadSuggestion
+from app.services.workload import load_project_workload
 
 router = APIRouter(tags=["İş yükü"])
 
@@ -37,7 +35,11 @@ def get_project_workload(
     - capacity_points: Üyenin kapasitesi; tanımsızsa null (FR-074).
     - is_over_capacity: open_points kapasiteyi aşıyorsa true. Tam eşitse false.
       Kapasite tanımsızsa her zaman false.
-    - suggestions: Dağılım önerileri US-050 (Sprint 9) ile gelecek; şimdilik boş liste.
+    - suggestions: İş yükü dağılım önerisi (US-050, FR-076). Kapasitesi aşılan üyenin henüz
+      başlanmamış (TODO) ve puanı olan görevleri, kapasitesi tanımlı ve görevi alınca aşmayacak
+      üyelere önerilir (en çok boş yeri olana). Aşım yoksa veya uygun taşıma yoksa boş liste.
+      Öneriler veritabanına yazılmaz; uygulamak için yönetici 6.6 ile atamayı değiştirir.
+      Kurallar: app/services/workload.py
     - Proje yoksa 404 PROJECT_NOT_FOUND, üye değilse 403 PROJECT_ACCESS_DENIED,
       yönetici değilse 403 FORBIDDEN.
     """
@@ -45,36 +47,28 @@ def get_project_workload(
     if user.role != SystemRole.YONETICI.value:
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
-    points = dict(
-        db.query(Task.assignee_id, func.coalesce(func.sum(func.coalesce(Task.story_points, 0)), 0))
-        .filter(
-            Task.project_id == project_id,
-            Task.assignee_id.isnot(None),
-            Task.status.in_(OPEN_TASK_STATUSES),
-        )
-        .group_by(Task.assignee_id)
-        .all()
+    workload = load_project_workload(db, project_id)
+    return WorkloadResponse(
+        members=[
+            WorkloadMember(
+                user=_summary(m.user),
+                open_points=m.open_points,
+                capacity_points=m.capacity_points,
+                is_over_capacity=m.is_over_capacity,
+            )
+            for m in workload.members
+        ],
+        suggestions=[
+            WorkloadSuggestion(
+                task_id=s.task.id,
+                task_title=s.task.title,
+                from_user=_summary(s.from_user),
+                to_user=_summary(s.to_user),
+            )
+            for s in workload.suggestions
+        ],
     )
 
-    rows = (
-        db.query(ProjectMember, User)
-        .join(User, User.id == ProjectMember.user_id)
-        .filter(ProjectMember.project_id == project_id)
-        .order_by(User.full_name.asc(), User.id.asc())
-        .all()
-    )
-    members = []
-    for member, member_user in rows:
-        open_points = int(points.get(member_user.id, 0))
-        capacity = member.capacity_points
-        members.append(
-            WorkloadMember(
-                user=UserSummary(
-                    id=member_user.id, full_name=member_user.full_name, avatar_url=member_user.avatar_url
-                ),
-                open_points=open_points,
-                capacity_points=capacity,
-                is_over_capacity=capacity is not None and open_points > capacity,
-            )
-        )
-    return WorkloadResponse(members=members, suggestions=[])
+
+def _summary(user: User) -> UserSummary:
+    return UserSummary(id=user.id, full_name=user.full_name, avatar_url=user.avatar_url)
