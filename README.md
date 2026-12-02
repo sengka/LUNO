@@ -333,4 +333,4 @@ Arayüz `http://localhost:5173` adresinde açılır. Giriş yapabilmek için bac
 
 ## Ekip
 
-YZM397 Yazılım Proje Yönetimi dersi kapsamında 11 kişilik bir ekip tarafından geliştirilmektedir.
+YZM397 Yazılım Proje Yönetimi dersi kapsamında 10 kişilik bir ekip tarafından geliştirilmektedir.
