@@ -82,10 +82,10 @@ Sözleşme 13.1: Canlıda `GEMINI_API_KEY` boş olduğu için yedeğe geçiş ca
 
 1. Yerelde `backend/.env` dosyasında iki anahtar da dolu olmalı. Backend'i (`uvicorn app.main:app --reload`) ve frontend'i (`npm run dev`) çalıştır.
 2. Bir görevin sayfasında efor puanı önerisi iste. Kartta **Groq** etiketi görünür.
-3. `backend/.env` dosyasında `GROQ_API_KEY` değerinin sonuna bir harf ekleyerek anahtarı bilerek boz ve kaydet. `--reload` sayesinde backend kendini yeniden başlatır.
+3. `backend/.env` dosyasında `GROQ_API_KEY` değerinin sonuna bir harf ekleyerek anahtarı bilerek boz ve kaydet. Sonra backend'in çalıştığı pencerede **Ctrl+C** ile backend'i durdur ve `uvicorn app.main:app --reload` ile yeniden başlat. Ayarlar yalnızca açılışta okunur; `--reload` da yalnızca `.py` dosyalarını izlediği için `.env` değişikliğiyle kendiliğinden yeniden başlamaz.
 4. Aynı öneriyi tekrar iste. Groq 401 hatası verir, istek Gemini'ye gider ve kartta **Gemini** etiketi görünür (FR-083).
-5. İsteğe bağlı: `GEMINI_API_KEY` değerini de silip tekrar dene. İki servis de yanıt vermediği için "Yapay zekâ özelliği şu an kullanılamıyor" uyarısı çıkar, uygulamanın geri kalanı çalışmaya devam eder (FR-084). Canlıdaki davranış budur.
-6. Demodan sonra iki anahtarı da eski haline getir.
+5. İsteğe bağlı: `GEMINI_API_KEY` değerini de silip kaydet, backend'i 3. adımdaki gibi yeniden başlat ve tekrar dene. İki servis de yanıt vermediği için "Yapay zekâ özelliği şu an kullanılamıyor" uyarısı çıkar, uygulamanın geri kalanı çalışmaya devam eder (FR-084). Canlıdaki davranış budur.
+6. Demodan sonra iki anahtarı da eski haline getir ve backend'i yeniden başlat.
 
 Bu davranışın testleri: `tests/test_ai_fallback.py` (Groq'un 7 farklı hatasında uç noktanın Gemini yanıtını döndürmesi ve 10 saniyelik sürenin isteğe uygulanması), `tests/test_ai_limits_and_errors.py` (iki servis de düşünce ve canlıda 503).
 
