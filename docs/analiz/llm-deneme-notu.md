@@ -63,6 +63,32 @@ Groq'un ana servis olarak kalması teknoloji kararlarıyla uyumlu: Gemini'nin ü
 - **Modeller değişebilir:** Bu denemede iki modelin de birkaç ay içinde kapatıldığını gördük. Model adları kodda sabit yazılmamalı, ortam değişkeniyle değiştirilebilir kalmalı (şu anki yapı böyle). Demodan önce betik bir kez daha çalıştırılmalı.
 - **Canlıda yedek yok:** 2. karar nedeniyle canlıda Groq düşerse LLM özellikleri geçici olarak kullanılamaz. Uygulamanın geri kalanı bundan etkilenmez (FR-084).
 
+## Demo öncesi model kontrolü (3 Aralık 2026, #354)
+
+Modeller birkaç ayda bir kapatıldığı için (bkz. 1. deneme) aynı betik `config.py`'deki modellerle yeniden çalıştırıldı.
+
+| Model | Geçerli JSON | Beklenene uygun | Ortalama süre | En uzun süre |
+|---|---|---|---|---|
+| Groq `openai/gpt-oss-120b` | 10/10 | 9/10 | 1,5 sn | 2,2 sn |
+| Gemini `gemini-3.5-flash-lite` | 10/10 | 10/10 | 3,2 sn | 7,0 sn |
+
+- İki model de çalışıyor; model adlarında değişiklik gerekmiyor.
+- Groq'un tek hatası yine tarih hesabı ("perşembeye kadar" → 20 Kasım; doğrusu 19 Kasım). Bu betikte tarihi model hesaplıyor; uygulamada tarih backend'de `dateparser` ile çözüldüğü için (#302) uç noktayı etkilemez.
+- Gemini 20 Kasım'a göre yavaşladı (ortalama 1,4 → 3,2 sn, en uzun 7,0 sn). 10 saniye sınırının altında, ancak demoda yedeğe geçiş gösterilirken yanıt birkaç saniye gecikebilir.
+
+## Demoda yedek servise geçişin gösterilmesi (US-045, #354)
+
+Sözleşme 13.1: Canlıda `GEMINI_API_KEY` boş olduğu için yedeğe geçiş canlıda değil, **yerel ortamda** gösterilir. Uygulama kodunda bir değişiklik gerekmez; arayüz, yanıtı hangi servisin verdiğini öneri ve özet kartlarında etiket olarak gösterir ("Groq" / "Gemini").
+
+1. Yerelde `backend/.env` dosyasında iki anahtar da dolu olmalı. Backend'i (`uvicorn app.main:app --reload`) ve frontend'i (`npm run dev`) çalıştır.
+2. Bir görevin sayfasında efor puanı önerisi iste. Kartta **Groq** etiketi görünür.
+3. `backend/.env` dosyasında `GROQ_API_KEY` değerinin sonuna bir harf ekleyerek anahtarı bilerek boz ve kaydet. Sonra backend'in çalıştığı pencerede **Ctrl+C** ile backend'i durdur ve `uvicorn app.main:app --reload` ile yeniden başlat. Ayarlar yalnızca açılışta okunur; `--reload` da yalnızca `.py` dosyalarını izlediği için `.env` değişikliğiyle kendiliğinden yeniden başlamaz.
+4. Aynı öneriyi tekrar iste. Groq 401 hatası verir, istek Gemini'ye gider ve kartta **Gemini** etiketi görünür (FR-083).
+5. İsteğe bağlı: `GEMINI_API_KEY` değerini de silip kaydet, backend'i 3. adımdaki gibi yeniden başlat ve tekrar dene. İki servis de yanıt vermediği için "Yapay zekâ özelliği şu an kullanılamıyor" uyarısı çıkar, uygulamanın geri kalanı çalışmaya devam eder (FR-084). Canlıdaki davranış budur.
+6. Demodan sonra iki anahtarı da eski haline getir ve backend'i yeniden başlat.
+
+Bu davranışın testleri: `tests/test_ai_fallback.py` (Groq'un 7 farklı hatasında uç noktanın Gemini yanıtını döndürmesi ve 10 saniyelik sürenin isteğe uygulanması), `tests/test_ai_limits_and_errors.py` (iki servis de düşünce ve canlıda 503).
+
 ## Kaynaklar
 
 - Groq model kullanımdan kaldırma sayfası: https://console.groq.com/docs/deprecations

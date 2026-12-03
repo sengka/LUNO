@@ -19,15 +19,25 @@ def _create_user(db, email: str, password: str = "EskiSifre123") -> User:
     return user
 
 
-import logging
+from app.main import app
+from app.services.email import get_email_service
 
 
-def test_forgot_password_same_response_for_existing_and_unknown_email(client, db_session, caplog):
+class _RecordingEmailService:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, message):
+        self.sent.append(message)
+
+
+def test_forgot_password_same_response_for_existing_and_unknown_email(client, db_session):
     _create_user(db_session, "ayse@example.com")
+    outbox = _RecordingEmailService()
+    app.dependency_overrides[get_email_service] = lambda: outbox
 
-    with caplog.at_level(logging.INFO, logger="app.api.v1.auth"):
-        resp_known = client.post("/api/v1/auth/password/forgot", json={"email": "ayse@example.com"})
-        resp_unknown = client.post("/api/v1/auth/password/forgot", json={"email": "yok@example.com"})
+    resp_known = client.post("/api/v1/auth/password/forgot", json={"email": "ayse@example.com"})
+    resp_unknown = client.post("/api/v1/auth/password/forgot", json={"email": "yok@example.com"})
 
     assert resp_known.status_code == 202
     assert resp_unknown.status_code == 202
@@ -35,7 +45,9 @@ def test_forgot_password_same_response_for_existing_and_unknown_email(client, db
 
     tokens = db_session.query(PasswordResetToken).all()
     assert len(tokens) == 1
-    assert f"/sifre-yenile?token={tokens[0].token}" in caplog.text
+    # Bağlantı yalnızca kayıtlı adrese e-postayla gider (US-027, sözleşme 3.7)
+    assert [m.to_email for m in outbox.sent] == ["ayse@example.com"]
+    assert f"/sifre-yenile?token={tokens[0].token}" in outbox.sent[0].text
 
 
 def test_reset_password_success_and_single_use(client, db_session):
