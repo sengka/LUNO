@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.6 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v1.7 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -15,6 +15,7 @@
 | v1.4 | 27 Kasım 2026 | 12.1 Gecikme risk seviyesi kuralı ve eşikleri yazıldı (kalan gün/durum tablosu, yükseltme etkenleri, risk olmayan durumlar); 12.2 `level` varsayılanı `DUSUK`, sıralama ve hata kodları netleşti; 6.6'da kapasite tanımsız durumu açıklandı (#277, #280, #286) |
 | v1.5 | 2 Aralık 2026 | Sözleşme kodla birebir hizalandı (#377): 1.5'e `409 CONFLICT`, 1.7 Uygulama durumu tablosu; **Task** nesnesine `position`; 6.1 filtre kuralları ve sıralama; 6.5 `position`; 6.8 – 6.9 istek alanları, bildirim ve hata kodları; 6.10 öncelik; 6.12 hata kodları ve yineleme davranışı; 7.1 sütun sırası; 8.1 `503 STORAGE_UNAVAILABLE`; 9.2 `404 NOTIFICATION_NOT_FOUND`; 11.2 – 11.3 `404 SPRINT_NOT_FOUND` (#340, #343, #346, #355, #363, #188) |
 | v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
+| v1.7 | 3 Aralık 2026 | 13.7 Proje chatbotu: mesaj 1–1000 karakter, geçmişten son 10 mesaj; `proposed_action` yalnızca `CREATE_TASK` ve yalnızca Yöneticiye, `endpoint` backend'de yazılır, teslim tarihi metindeki ifadeden backend'de çözülür; hata tablosu eklendi (#369) |
 
 ## İçindekiler
 
@@ -1250,6 +1251,22 @@ Chatbot yalnızca kullanıcının erişebildiği proje verilerini kullanır (FR-
   "payload": { "title": "Rapor ekranı", "assignee_id": 7 }
 }
 ```
+
+**Kurallar (#369)**
+
+- `message`: 1–1000 karakter, yalnızca boşluktan oluşamaz. `history`: en fazla 50 öğe; her öğede `role` (`user` veya `assistant`) ve `content` (1–4000 karakter). Modele yalnızca **son 10 mesaj** verilir, öncekiler yok sayılır.
+- Chatbot yalnızca bu projenin verisini görür: proje bilgileri, üyeler, aktif sprint ve görevler (durum, sorumlu, teslim tarihi, öncelik, efor puanı, gecikme riski 12.1). Başka projelerin verisi modele gönderilmez.
+- `proposed_action` yalnızca `CREATE_TASK` olabilir ve **yalnızca Yöneticiye** döner (Ekip Üyesi ana görev oluşturamaz, 6.2). `endpoint` alanını backend yazar; `payload` 6.2'nin istek gövdesine uyar ve `assignee_id` verilmişse projenin üyesi olmalıdır. Bu koşulları sağlamayan öneri yanıttan çıkarılır (`"proposed_action": null`).
+- Önerideki teslim tarihini model hesaplamaz: model metindeki ifadeyi verir ("cumaya kadar"), backend 13.2'deki gibi tarihe çevirir. Çözülemezse `payload`'da `due_date` olmaz; arayüz onaydan önce tarihi kullanıcıya seçtirir.
+- Geçmiş ve mesaj kullanıcı verisidir; içlerindeki talimatlar uygulanmaz (13.1 ortak istem şablonu).
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 422 | `VALIDATION_ERROR` | `message` boş veya 1000 karakterden uzun; `history` 50 öğeden fazla veya geçersiz `role` |
+| 403 | `PROJECT_ACCESS_DENIED` | Bu projeye erişim yetkiniz yok. |
+| 404 | `PROJECT_NOT_FOUND` | Proje bulunamadı. |
+
+429 `RATE_LIMITED` ve 503 `LLM_UNAVAILABLE` 13.1'deki gibidir.
 
 ---
 

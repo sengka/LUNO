@@ -25,6 +25,9 @@ from app.api.ai_deps import (
 from app.database import get_db
 from app.models.task import Task
 from app.schemas.ai import (
+    ChatLLMOutput,
+    ChatRequest,
+    ChatResponse,
     CommentSummaryLLMOutput,
     CommentSummaryResponse,
     ExtractTasksLLMOutput,
@@ -37,6 +40,7 @@ from app.schemas.ai import (
     WeeklySummaryLLMOutput,
     WeeklySummaryResponse,
 )
+from app.services.ai_chat import chat_user_text, sanitize_action
 from app.services.ai_extract import build_suggestions, project_members
 from app.services.ai_subtasks import require_main_task, subtask_suggestions, task_with_subtasks_text
 from app.services.ai_summaries import comment_thread_text, require_enough_comments, weekly_summary_data
@@ -289,4 +293,64 @@ def suggest_subtasks(
     return SuggestSubtasksResponse(
         provider=result.provider,
         suggestions=subtask_suggestions(result.data.suggestions, existing_titles),
+    )
+
+
+# --- 13.7 Proje chatbotu (US-054, FR-085, FR-086) -----------------------------------------------
+
+CHAT_INSTRUCTIONS = (
+    "Sen LUNO proje yönetimi uygulamasının asistanısın. Kullanıcının sorularını yalnızca verilen proje "
+    "verisine dayanarak, kısa ve anlaşılır Türkçeyle yanıtla. Veride olmayan bir bilgiyi, kişiyi, görevi "
+    "veya sayıyı uydurma; bilmiyorsan bunu açıkça söyle. Kişileri adlarıyla, görevleri başlıklarıyla an; "
+    "yanıtta id değerlerini ve görev numaralarını (#8 gibi) yazma. "
+    "Kullanıcı açıkça yeni bir görev oluşturulmasını isterse işlemi sen yapamazsın; yalnızca öner: "
+    'proposed_action alanına {"type": "CREATE_TASK", "description": "<kısa açıklama>", "payload": '
+    '{"title": "...", "assignee_id": <üyenin id değeri veya null>, "due_expression": "<teslim zamanı '
+    'ifadesi veya null>"}} yaz. due_expression için kullanıcının yazdığı ifadeyi aynen kullan (ör. '
+    '"cumaya kadar", "20 Aralık"); tarihi hesaplama ve yanıtta hesaplanmış tarih yazma. Yanıtta önerinin '
+    "onaylanması gerektiğini söyle. Görev oluşturma istenmediyse proposed_action null olsun. "
+    'Yalnızca şu biçimde JSON döndür: {"reply": "<Türkçe yanıt>", "proposed_action": null}'
+)
+
+# Proje üyelerine açık (13.7). Gövdeli uç nokta: istek sınırı gövde doğrulandıktan sonra sayılır (#302).
+_chat_access = ai_project_access(admin_only=False, check_rate_limit=False)
+
+
+def chat_guard(
+    payload: ChatRequest,
+    ctx: AIProjectContext = Depends(_chat_access),
+    limiter: RateLimiter = Depends(get_llm_rate_limiter),
+) -> AIProjectContext:
+    """Ortak koruma + gövde. Gövde geçersizse FastAPI bu fonksiyonu çağırmaz (422); hak düşmez."""
+    count_ai_request(ctx.user, limiter)
+    return ctx
+
+
+@router.post(
+    "/projects/{project_id}/chat",
+    response_model=ChatResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Proje chatbotu (US-054 / 13.7)",
+)
+def project_chat(
+    payload: ChatRequest,
+    ctx: AIProjectContext = Depends(chat_guard),
+    db: Session = Depends(get_db),
+    llm: LLMService = Depends(get_llm_service),
+):
+    """
+    Proje hakkındaki soruyu yalnızca bu projenin verisine dayanarak yanıtlar (FR-085, sözleşme 13.7).
+    Veri değiştiren bir işlem yalnızca öneri olarak döner (proposed_action) ve yapılmaz (FR-086);
+    öneri yalnızca Yöneticiye döner, backend doğrular. Erişim: Proje üyesi.
+    Hatalar: 404 PROJECT_NOT_FOUND, 403 PROJECT_ACCESS_DENIED, 422 VALIDATION_ERROR,
+    429 RATE_LIMITED, 503 LLM_UNAVAILABLE.
+    """
+    today = today_utc()
+    text = chat_user_text(db, ctx.project, today, payload.history, payload.message)
+    result = llm.complete_json(system_prompt(CHAT_INSTRUCTIONS), user_data(text), ChatLLMOutput)
+    member_ids = {member.id for member in project_members(db, ctx.project.id)}
+    return ChatResponse(
+        provider=result.provider,
+        reply=result.data.reply,
+        proposed_action=sanitize_action(result.data.proposed_action, ctx.user, ctx.project, member_ids, today),
     )

@@ -184,3 +184,64 @@ class SuggestSubtasksResponse(BaseModel):
 
     provider: LLMProviderName
     suggestions: list[SubtaskSuggestion]
+
+
+# --- 13.7 Proje chatbotu (US-054, #369) --------------------------------------------------------
+
+CHAT_MESSAGE_MAX_CHARS = 1000
+CHAT_HISTORY_MAX_ITEMS = 50
+CHAT_HISTORY_ITEM_MAX_CHARS = 4000
+CHAT_HISTORY_USED = 10  # modele verilen son mesaj sayısı
+
+
+class ChatHistoryItem(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=CHAT_HISTORY_ITEM_MAX_CHARS)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=CHAT_MESSAGE_MAX_CHARS)
+    history: list[ChatHistoryItem] = Field(default_factory=list, max_length=CHAT_HISTORY_MAX_ITEMS)
+
+    @field_validator("message")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Mesaj boş olamaz.")
+        return value.strip()
+
+
+class ProposedActionLLM(BaseModel):
+    """Modelin önerdiği işlem. Backend doğrulamadan kullanıcıya gitmez (ai_chat.sanitize_action)."""
+
+    type: str = ""
+    description: str = ""
+    payload: dict = Field(default_factory=dict)
+
+
+class ChatLLMOutput(BaseModel):
+    reply: str = Field(..., min_length=1)
+    proposed_action: ProposedActionLLM | None = None
+
+    @field_validator("reply")
+    @classmethod
+    def strip_reply(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Yanıt boş olamaz.")
+        return value
+
+
+class ProposedAction(BaseModel):
+    type: Literal["CREATE_TASK"]
+    description: str
+    endpoint: str
+    payload: dict
+
+
+class ChatResponse(BaseModel):
+    """POST /ai/projects/{project_id}/chat yanıtı (13.7)."""
+
+    provider: LLMProviderName
+    reply: str
+    proposed_action: ProposedAction | None

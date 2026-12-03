@@ -59,6 +59,15 @@ AI_ENDPOINTS = [
         "/api/v1/ai/tasks/{task_id}/suggest-subtasks",
         llm_output={"suggestions": [{"title": "Form tasarımı"}, {"title": "JWT entegrasyonu"}]},
     ),
+    AIEndpoint(
+        "POST",
+        "/api/v1/ai/projects/{project_id}/chat",
+        llm_output={
+            "reply": "Öneriyi onaylarsan görev oluşturulur.",
+            "proposed_action": {"type": "CREATE_TASK", "description": "Görev oluştur", "payload": {"title": "Rapor ekranı"}},
+        },
+        body={"message": "Rapor ekranı için görev oluştur"},
+    ),
 ]
 
 
