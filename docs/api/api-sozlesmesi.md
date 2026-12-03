@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.7 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v1.8 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -16,6 +16,7 @@
 | v1.5 | 2 Aralık 2026 | Sözleşme kodla birebir hizalandı (#377): 1.5'e `409 CONFLICT`, 1.7 Uygulama durumu tablosu; **Task** nesnesine `position`; 6.1 filtre kuralları ve sıralama; 6.5 `position`; 6.8 – 6.9 istek alanları, bildirim ve hata kodları; 6.10 öncelik; 6.12 hata kodları ve yineleme davranışı; 7.1 sütun sırası; 8.1 `503 STORAGE_UNAVAILABLE`; 9.2 `404 NOTIFICATION_NOT_FOUND`; 11.2 – 11.3 `404 SPRINT_NOT_FOUND` (#340, #343, #346, #355, #363, #188) |
 | v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
 | v1.7 | 3 Aralık 2026 | 13.7 Proje chatbotu: mesaj 1–1000 karakter, geçmişten son 10 mesaj; `proposed_action` yalnızca `CREATE_TASK` ve yalnızca Yöneticiye, `endpoint` backend'de yazılır, teslim tarihi metindeki ifadeden backend'de çözülür; hata tablosu eklendi (#369) |
+| v1.8 | 3 Aralık 2026 | Uygulama durumu güncellendi, uç nokta ve alan değişikliği yok: 3.5 – 3.8 (#384) ve 13.7 (#390) yazıldığı için "Henüz yazılmadı" notları ve 1.7'deki satırları kaldırıldı; 1.7'de yalnızca 9.4 bildirim tercihleri kaldı |
 
 ## İçindekiler
 
@@ -150,11 +151,7 @@ Sözleşmedeki uç noktaların hepsi yazıldı; aşağıdakiler henüz yazılmad
 
 | Uç nokta | Bölüm | Story |
 |---|---|---|
-| `PATCH /auth/me` | 3.5 | US-028, US-049 |
-| `PUT /auth/me/avatar` | 3.6 | US-028 |
-| `POST /auth/password/forgot` · `POST /auth/password/reset` | 3.7 – 3.8 | US-027 |
 | `GET /notifications/preferences` · `PATCH /notifications/preferences` | 9.4 | US-036, US-048 |
-| `POST /ai/projects/{project_id}/chat` | 13.7 | US-054 |
 
 Ekip üyesinin **ana görev** önermesi (6.2 rol kuralı) da henüz açılmadı: `POST /projects/{project_id}/tasks` şu an ekip üyesine `403 FORBIDDEN` döner, öneri yalnızca alt görevle (6.10) yapılabilir. Kural US-030 ile açılacaktır; onaylama ve reddetme (6.8 – 6.9) hazırdır.
 
@@ -399,16 +396,12 @@ Güvenlik için kayıtsız e-posta ve yanlış şifre **aynı** mesajı döndür
 ### 3.5 Profili ve temayı düzenle
 `PATCH /auth/me` · Giriş yapmış · US-028, US-049 · FR-009, FR-065 · Sprint 8 (tema Sprint 9)
 
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
-
 **İstek** (gönderilen alanlar güncellenir): `{ "full_name": "Ayşe Yılmaz Demir", "theme": "DARK" }`
 
 **Yanıt · 200:** **User** · Hatalar: 422 `VALIDATION_ERROR`
 
 ### 3.6 Profil fotoğrafı yükle
 `PUT /auth/me/avatar` · Giriş yapmış · US-028 · FR-009 · Sprint 8
-
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
 
 **İstek:** `multipart/form-data`, alan adı `file`. PNG veya JPG, en fazla 2 MB.
 
@@ -422,8 +415,6 @@ Güvenlik için kayıtsız e-posta ve yanlış şifre **aynı** mesajı döndür
 ### 3.7 Şifremi unuttum
 `POST /auth/password/forgot` · Herkese açık · US-027 · FR-008 · Sprint 8
 
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
-
 **İstek:** `{ "email": "ayse@ornek.com" }`
 
 **Yanıt · 202:** `{ "message": "E-posta adresiniz kayıtlıysa şifre yenileme bağlantısı gönderildi." }`
@@ -432,8 +423,6 @@ E-posta kayıtlı olsun olmasın aynı yanıt döner. Kayıtlıysa 30 dakika ge�
 
 ### 3.8 Şifreyi yenile
 `POST /auth/password/reset` · Herkese açık · US-027 · FR-008 · Sprint 8
-
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
 
 **İstek:** `{ "token": "c2lmcmUt...", "new_password": "YeniSifre123" }`
 
@@ -1221,8 +1210,6 @@ Görevin mevcut alt görevleri modele verilir; aynı başlık tekrar önerilmez.
 
 ### 13.7 Proje chatbotu
 `POST /ai/projects/{project_id}/chat` · Proje üyesi · US-054 · FR-085, FR-086 · Sprint 8–9
-
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
 
 **İstek**
 ```json
