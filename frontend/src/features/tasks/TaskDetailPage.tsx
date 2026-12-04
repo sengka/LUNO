@@ -14,6 +14,7 @@ import { TaskDeleteButton } from './TaskDeleteButton'
 import { TaskEditForm } from './TaskEditForm'
 import { TaskLabels } from './TaskLabels'
 import { TaskPointsSuggestion } from '@/features/ai/TaskPointsSuggestion'
+import { TaskSubtaskSuggestions } from '@/features/ai/TaskSubtaskSuggestions'
 import { TaskCommentSummary } from '@/features/ai/TaskCommentSummary'
 import { TaskSubtasks } from './TaskSubtasks'
 import { TaskComments } from '@/features/comments/TaskComments'
@@ -85,6 +86,7 @@ function TaskDetailContent() {
                   </>}
                 </div>
                 <TaskSubtasks key={task.id} task={task} />
+                <TaskSubtaskSuggestions key={`ai-subtasks-${task.id}`} task={task} />
                 <TaskFiles key={`files-${task.id}`} task={task} />
                 <TaskCommentSummary key={`ai-comments-${task.id}`} taskId={task.id} />
                 <TaskComments key={`comments-${task.id}`} task={task} />
