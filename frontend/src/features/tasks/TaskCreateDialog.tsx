@@ -68,7 +68,17 @@ const EMPTY_VALUES: CreateTaskValues = {
 }
 
 // US-011 · Mockup: docs/tasarim/04-proje-detay-kanban.png ("Yeni görev")
-export function TaskCreateDialog({ projectId, trigger }: { projectId: number; trigger: ReactNode }) {
+// US-030: ekip üyesi aynı formla görev önerir; görev "Onay bekliyor" olarak kaydedilir (sözleşme 6.2)
+export function TaskCreateDialog({
+  projectId,
+  trigger,
+  mode = 'create',
+}: {
+  projectId: number
+  trigger: ReactNode
+  mode?: 'create' | 'propose'
+}) {
+  const proposing = mode === 'propose'
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -89,17 +99,25 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
         description: values.description || null,
         start_date: values.start_date || null,
         due_date: values.due_date || null,
-        assignee_id: values.assignee_id,
+        // Öneride kişi gönderilmez; backend zaten yok sayar (sözleşme 6.2)
+        assignee_id: proposing ? null : values.assignee_id,
         ...(values.priority !== null ? { priority: values.priority } : {}),
         ...(values.story_points !== null ? { story_points: values.story_points } : {}),
         ...(confirm ? { confirm_over_capacity: true } : {}),
       }),
+    // 403 mesajı formun içinde gösterilir
+    meta: { skipForbiddenToast: true },
     onSuccess: (task) => {
       queryClient.setQueryData(taskKeys.detail(task.id), task)
       // Yeni görev Kanban'ın To Do sütununda, proje ilerlemesi de güncel görünsün
       void queryClient.invalidateQueries({ queryKey: taskKeys.board(projectId) })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      toast.success(`"${task.title}" görevi oluşturuldu.`)
+      void queryClient.invalidateQueries({ queryKey: taskKeys.proposals(projectId) })
+      toast.success(
+        task.status === 'ONAY_BEKLIYOR'
+          ? `"${task.title}" önerisi yöneticiye gönderildi, onay bekliyor.`
+          : `"${task.title}" görevi oluşturuldu.`,
+      )
       setCapacity(null)
       setOpen(false)
     },
@@ -110,6 +128,11 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
         return
       }
       setCapacity(null)
+      // Sözleşme 6.2: ekip üyesi önerisi backend'de henüz açılmadıysa 403 döner
+      if (proposing && error instanceof ApiError && error.status === 403) {
+        setFormError('Görev önerme şu an bu projede kullanılamıyor. Lütfen proje yöneticine bildir.')
+        return
+      }
       if (error instanceof ApiError && error.code === 'INVALID_DATE_RANGE') {
         form.setError('due_date', { message: DATE_RANGE_MESSAGE }, { shouldFocus: true })
         return
@@ -142,8 +165,12 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Yeni görev</DialogTitle>
-          <DialogDescription>Görev Kanban panosunun To Do sütununa eklenir.</DialogDescription>
+          <DialogTitle>{proposing ? 'Görev öner' : 'Yeni görev'}</DialogTitle>
+          <DialogDescription>
+            {proposing
+              ? 'Önerin proje yöneticisinin onayına gider. Onaylanırsa Kanban panosuna eklenir.'
+              : 'Görev Kanban panosunun To Do sütununa eklenir.'}
+          </DialogDescription>
         </DialogHeader>
 
         <CapacityWarningDialog
@@ -174,7 +201,8 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
             />
           </FormField>
 
-          <div className="grid gap-5 sm:grid-cols-2">
+          {/* Mockup (gorev-onerme-onaylama.png): öneride tarih yok; yönetici onaylarken planlar */}
+          {!proposing && <div className="grid gap-5 sm:grid-cols-2">
             <FormField id="task-start" label="Başlangıç tarihi" error={errors.start_date?.message}>
               <Input id="task-start" type="date" aria-invalid={!!errors.start_date} {...form.register('start_date')} />
             </FormField>
@@ -189,7 +217,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
                 {...form.register('due_date')}
               />
             </FormField>
-          </div>
+          </div>}
 
           <div className="grid gap-5 sm:grid-cols-2">
             <FormField id="create-task-priority" label="Öncelik" error={errors.priority?.message}>
@@ -216,7 +244,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
             </FormField>
           </div>
 
-          <div className="grid gap-2">
+          {!proposing && <div className="grid gap-2">
             <Label htmlFor="task-assignee">Atanan kişi</Label>
             <Controller
               control={form.control}
@@ -232,7 +260,13 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
               )}
             />
             {errors.assignee_id && <p className="text-sm text-destructive">{errors.assignee_id.message}</p>}
-          </div>
+          </div>}
+
+          {proposing && (
+            <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">
+              Yönetici onayından sonra göreve dönüşür.
+            </p>
+          )}
 
           {formError && (
             <Alert variant="destructive">
@@ -248,7 +282,7 @@ export function TaskCreateDialog({ projectId, trigger }: { projectId: number; tr
           </Button>
           <Button type="submit" form="task-create-form" disabled={create.isPending}>
             {create.isPending && <Loader2Icon className="animate-spin" />}
-            Oluştur
+            {proposing ? 'Öneriyi gönder' : 'Oluştur'}
           </Button>
         </DialogFooter>
       </DialogContent>
