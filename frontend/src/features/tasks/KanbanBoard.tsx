@@ -1,16 +1,21 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import {
+  closestCenter,
   DndContext,
   DragOverlay,
   getClientRect,
   KeyboardSensor,
+  pointerWithin,
   PointerSensor,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type ClientRect,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -33,20 +38,62 @@ const COLUMN_DOT: Record<ActiveTaskStatus, string> = {
   DONE: 'bg-emerald-500',
 }
 
-// Kartı panoda bir sütundan diğerine taşır (iyimser güncelleme için).
-// Backend sütunları görev numarasına göre dizdiği için kart da o sıradaki yerine konur;
-// böylece sunucudan güncel liste gelince kart yer değiştirmez. Sütun içi sıralama
-// backend'e "position" alanı eklenince yapılacak.
-function moveTask(board: BoardResponse, taskId: number, to: ActiveTaskStatus): BoardResponse {
+// Kartın bırakılacağı yer: hedef sütun ve sürüklenen kart çıkarıldıktan sonraki sıra (0 = en üst)
+interface DropTarget {
+  status: ActiveTaskStatus
+  index: number
+}
+
+const CARD_PREFIX = 'task-'
+
+// Kartı panoda hedef sütunun istenen sırasına taşır (iyimser güncelleme için).
+// Sıralar backend'deki gibi 0'dan başlayarak yeniden numaralanır (sözleşme 6.5).
+function moveTask(board: BoardResponse, taskId: number, { status, index }: DropTarget): BoardResponse {
   const task = board.columns.flatMap((column) => column.tasks).find((t) => t.id === taskId)
   if (!task) return board
   return {
     columns: board.columns.map((column) => {
       const tasks = column.tasks.filter((t) => t.id !== taskId)
-      if (column.status !== to) return { ...column, tasks }
-      return { ...column, tasks: [...tasks, { ...task, status: to }].sort((a, b) => a.id - b.id) }
+      if (column.status === status) tasks.splice(index, 0, { ...task, status })
+      return { ...column, tasks: tasks.map((t, position) => ({ ...t, position })) }
     }),
   }
+}
+
+// İmleç bir kartın üstündeyse o kart; sütunun boş yerindeyse o sütundaki en yakın kart;
+// sütunda kart yoksa sütunun kendisi. Klavyeyle taşırken imleç olmadığı için alan kesişimi kullanılır.
+const collisionDetection: CollisionDetection = (args) => {
+  const hits = pointerWithin(args)
+  const card = hits.find((hit) => String(hit.id).startsWith(CARD_PREFIX))
+  if (card) return [card]
+  const column = hits.find((hit) => !String(hit.id).startsWith(CARD_PREFIX))
+  if (column) {
+    const cards = args.droppableContainers.filter(
+      (container) =>
+        String(container.id).startsWith(CARD_PREFIX) &&
+        container.data.current?.status === column.id &&
+        container.id !== `${CARD_PREFIX}${args.active.id}`,
+    )
+    return cards.length > 0 ? closestCenter({ ...args, droppableContainers: cards }) : [column]
+  }
+  return rectIntersection(args)
+}
+
+// Sürüklenen kartın ortası, üzerine gelinen kartın ortasının altındaysa kart onun altına yerleşir
+function resolveDropTarget(board: BoardResponse | undefined, { active, over }: DragMoveEvent): DropTarget | null {
+  if (!board || !over) return null
+  const overTask = over.data.current?.task as Task | undefined
+  const status = (overTask?.status ?? over.id) as ActiveTaskStatus
+  const column = board.columns.find((c) => c.status === status)
+  if (!column) return null
+  const tasks = column.tasks.filter((t) => t.id !== active.id)
+  if (!overTask || overTask.id === active.id) return { status, index: tasks.length }
+
+  const overIndex = tasks.findIndex((t) => t.id === overTask.id)
+  if (overIndex === -1) return { status, index: tasks.length }
+  const dragged = active.rect.current.translated
+  const below = dragged ? dragged.top + dragged.height / 2 > over.rect.top + over.rect.height / 2 : false
+  return { status, index: overIndex + (below ? 1 : 0) }
 }
 
 // Sürüklenen kartın asıl yeri gizlendiğinde (silüet kalmasın diye) ölçüsü 0 okunur ve
@@ -69,6 +116,7 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
   const queryClient = useQueryClient()
   const boardKey = taskKeys.board(projectId)
   const [activeTask, setActiveTask] = useState<Task | null>(null)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
 
   const boardQuery = useQuery({
     queryKey: boardKey,
@@ -77,8 +125,8 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
 
   // Kart bırakıldığı anda yeni sütuna geçer (handleDragEnd); backend reddederse eski yerine döner (FR-043)
   const moveMutation = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: number; status: ActiveTaskStatus; previous?: BoardResponse }) =>
-      tasksApi.updateStatus(taskId, status),
+    mutationFn: ({ taskId, target }: { taskId: number; target: DropTarget; previous?: BoardResponse }) =>
+      tasksApi.updateStatus(taskId, target.status, target.index),
     onError: (error, { previous }) => {
       if (previous) queryClient.setQueryData(boardKey, previous)
       // 403 mesajı ortak uyarıyla gösterilir ("Size atanmamış bir görevin durumunu değiştiremezsiniz.")
@@ -107,18 +155,36 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
     setActiveTask((active.data.current?.task as Task | undefined) ?? null)
   }
 
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+  // Bırakılacak yer çizgiyle gösterilir; yalnızca değişince güncellenir
+  const handleDragMove = (event: DragMoveEvent) => {
+    const next = resolveDropTarget(boardQuery.data, event)
+    setDropTarget((current) =>
+      current?.status === next?.status && current?.index === next?.index ? current : next,
+    )
+  }
+
+  const resetDrag = () => {
     setActiveTask(null)
-    const task = active.data.current?.task as Task | undefined
-    const target = over?.id as ActiveTaskStatus | undefined
-    if (!task || !target || task.status === target) return
+    setDropTarget(null)
+  }
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    resetDrag()
+    const task = event.active.data.current?.task as Task | undefined
+    const target = resolveDropTarget(boardQuery.data, event)
+    if (!task || !target) return
+    // Kart aynı sütunda aynı yere bırakıldıysa istek gönderilmez
+    if (task.status === target.status) {
+      const column = boardQuery.data?.columns.find((c) => c.status === target.status)
+      if (column?.tasks.findIndex((t) => t.id === task.id) === target.index) return
+    }
 
     // Panoyu aynı anda güncelle: kart bırakıldığı yerde kalsın, geri sekip tekrar gelmesin.
     // Arka planda süren bir yenileme bu güncellemenin üstüne yazmasın diye önce o iptal edilir.
     void queryClient.cancelQueries({ queryKey: boardKey })
     const previous = queryClient.getQueryData<BoardResponse>(boardKey)
     if (previous) queryClient.setQueryData(boardKey, moveTask(previous, task.id, target))
-    moveMutation.mutate({ taskId: task.id, status: target, previous })
+    moveMutation.mutate({ taskId: task.id, target, previous })
   }
 
   if (boardQuery.isPending) {
@@ -149,12 +215,16 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
     <DndContext
       sensors={sensors}
       measuring={measuring}
+      collisionDetection={collisionDetection}
       onDragStart={handleDragStart}
+      onDragMove={handleDragMove}
+      onDragOver={handleDragMove}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveTask(null)}
+      onDragCancel={resetDrag}
       accessibility={{
         screenReaderInstructions: {
-          draggable: 'Görevi taşımak için boşluk tuşuna bas, ok tuşlarıyla sütun seç, bırakmak için tekrar boşluğa bas.',
+          draggable:
+            'Görevi taşımak için boşluk tuşuna bas, ok tuşlarıyla sütunu ve sırayı seç, bırakmak için tekrar boşluğa bas.',
         },
       }}
     >
@@ -179,13 +249,11 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
                 ) : null
               }
             >
-              {column.tasks.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-                  Görev yok
-                </p>
-              ) : (
-                column.tasks.map((task) => <DraggableTask key={task.id} task={task} />)
-              )}
+              <ColumnCards
+                tasks={column.tasks}
+                activeId={activeTask?.id ?? null}
+                dropIndex={dropTarget?.status === column.status ? dropTarget.index : null}
+              />
             </KanbanColumn>
           ))}
         </div>
@@ -231,15 +299,51 @@ function KanbanColumn({
   )
 }
 
+// Sütundaki kartlar ve sürüklerken kartın düşeceği yeri gösteren çizgi
+function ColumnCards({ tasks, activeId, dropIndex }: { tasks: Task[]; activeId: number | null; dropIndex: number | null }) {
+  // Sıra, sürüklenen kart çıkarılmış listeye göre hesaplanır
+  const visible = tasks.filter((t) => t.id !== activeId)
+  if (tasks.length === 0 && dropIndex === null) {
+    return <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Görev yok</p>
+  }
+  return (
+    <>
+      {tasks.map((task) => {
+        const index = visible.indexOf(task)
+        return (
+          <Fragment key={task.id}>
+            {index !== -1 && index === dropIndex && <DropLine />}
+            <DraggableTask task={task} />
+          </Fragment>
+        )
+      })}
+      {dropIndex !== null && dropIndex >= visible.length && <DropLine />}
+    </>
+  )
+}
+
+function DropLine() {
+  return <div aria-hidden="true" className="h-1 rounded-full bg-primary" />
+}
+
 function DraggableTask({ task }: { task: Task }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: task.id,
     data: { task },
   })
+  // Kart aynı zamanda bırakma hedefi: üstüne bırakılan kart onun önüne veya arkasına yerleşir
+  const { setNodeRef: setDropRef } = useDroppable({
+    id: `${CARD_PREFIX}${task.id}`,
+    data: { task, status: task.status },
+    disabled: isDragging,
+  })
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node)
+        setDropRef(node)
+      }}
       {...listeners}
       {...attributes}
       aria-roledescription="sürüklenebilir görev"

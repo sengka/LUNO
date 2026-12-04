@@ -40,6 +40,8 @@ export interface Task {
   assignee: UserSummary | null
   created_by: UserSummary | null
   sprint_id: number | null
+  // Sütun içindeki sıra, 0 = en üst (#188, sözleşme 6.5 / 7.1)
+  position: number
   labels: Label[]
   subtask_count: number
   subtask_done_count: number
