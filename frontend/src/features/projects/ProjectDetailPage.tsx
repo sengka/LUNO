@@ -4,7 +4,18 @@ import { ActiveSprintProgress } from './ActiveSprintProgress'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarIcon, ChartGanttIcon, IterationCcwIcon, KanbanIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import {
+  CalendarIcon,
+  ChartGanttIcon,
+  InboxIcon,
+  IterationCcwIcon,
+  KanbanIcon,
+  LightbulbIcon,
+  PlusIcon,
+  SettingsIcon,
+  SparklesIcon,
+  TrendingUpIcon,
+} from 'lucide-react'
 import { AccessDenied } from '@/components/AccessDenied'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -12,6 +23,10 @@ import { useAuth } from '@/features/auth/auth-context'
 import { SprintPlanning } from '@/features/sprints/SprintPlanning'
 import { KanbanBoard } from '@/features/tasks/KanbanBoard'
 import { TaskCreateDialog } from '@/features/tasks/TaskCreateDialog'
+import { TaskProposals } from '@/features/tasks/TaskProposals'
+import { useProposals } from '@/features/tasks/use-proposals'
+import { MeetingNotesTasks } from '@/features/ai/MeetingNotesTasks'
+import { WorkloadBalance } from './WorkloadBalance'
 import { ApiError } from '@/lib/api'
 import { projectsApi } from './api'
 import { ProjectEditForm } from './ProjectEditForm'
@@ -36,12 +51,25 @@ function formatDate(value: string | null) {
   }).format(date)
 }
 
+// Yöneticiye sekmede onay bekleyen öneri sayısı
+function PendingCount({ projectId }: { projectId: number }) {
+  const proposals = useProposals(projectId)
+  const count = proposals.data?.items.filter((task) => task.status === 'ONAY_BEKLIYOR').length ?? 0
+  if (count === 0) return null
+  return (
+    <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${count} onay bekleyen öneri`}>
+      {count}
+    </span>
+  )
+}
+
 function ProjectDetailContent() {
   const { projectId, view } = useParams()
-  const activeView = view === 'takvim' || view === 'gantt' || view === 'sprintler' ? view : 'kanban'
   const id = Number(projectId)
   const validId = Number.isSafeInteger(id) && id > 0
   const { isAdmin } = useAuth()
+  const knownViews = ['takvim', 'gantt', 'sprintler', 'oneriler', ...(isAdmin ? ['is-yuku', 'yapay-zeka'] : [])]
+  const activeView = view && knownViews.includes(view) ? view : 'kanban'
   const [editing, setEditing] = useState(false)
 
   const projectQuery = useQuery({
@@ -200,9 +228,15 @@ function ProjectDetailContent() {
               ['gantt', 'Gantt', ChartGanttIcon, `/projeler/${project.id}/gantt`],
               // US-040: sprint planlama
               ['sprintler', 'Sprintler', IterationCcwIcon, `/projeler/${project.id}/sprintler`],
-            ] as const).map(([value, label, Icon, to]) => <Link key={value} to={to} aria-current={activeView === value ? 'page' : undefined} className={`flex items-center gap-2 border-b-2 px-1 pb-3 font-semibold ${activeView === value ? 'border-primary text-brand' : 'border-transparent text-muted-foreground hover:text-brand'}`}><Icon className="size-4" />{label}</Link>)}
+              // US-030 / US-031: görev önerileri
+              ['oneriler', 'Öneriler', InboxIcon, `/projeler/${project.id}/oneriler`],
+              // US-051: toplantı notundan görev (yalnızca yönetici, sözleşme 13.2)
+              // US-050: iş yükü dağılımı ve devir önerileri (yalnızca yönetici, sözleşme 12.4)
+              ...(isAdmin ? [['is-yuku', 'İş yükü', TrendingUpIcon, `/projeler/${project.id}/is-yuku`] as const] : []),
+              ...(isAdmin ? [['yapay-zeka', 'Yapay zekâ', SparklesIcon, `/projeler/${project.id}/yapay-zeka`] as const] : []),
+            ] as const).map(([value, label, Icon, to]) => <Link key={value} to={to} aria-current={activeView === value ? 'page' : undefined} className={`flex items-center gap-2 border-b-2 px-1 pb-3 font-semibold ${activeView === value ? 'border-primary text-brand' : 'border-transparent text-muted-foreground hover:text-brand'}`}><Icon className="size-4" />{label}{value === 'oneriler' && isAdmin && <PendingCount projectId={project.id} />}</Link>)}
           </nav>
-          {isAdmin && activeView !== 'sprintler' && (
+          {isAdmin && activeView !== 'sprintler' && activeView !== 'yapay-zeka' && activeView !== 'is-yuku' && (
             <div className="pb-3">
               <TaskCreateDialog
                 projectId={project.id}
@@ -215,9 +249,24 @@ function ProjectDetailContent() {
               />
             </div>
           )}
+          {/* US-030: ekip üyesi görev önerir, yönetici onaylar */}
+          {!isAdmin && (
+            <div className="pb-3">
+              <TaskCreateDialog
+                projectId={project.id}
+                mode="propose"
+                trigger={
+                  <Button variant="outline">
+                    <LightbulbIcon />
+                    Görev öner
+                  </Button>
+                }
+              />
+            </div>
+          )}
         </div>
         <Suspense fallback={<p role="status">Görünüm yükleniyor…</p>}>
-          {activeView === 'takvim' ? <ProjectCalendar projectId={project.id} /> : activeView === 'gantt' ? <ProjectGantt projectId={project.id} /> : activeView === 'sprintler' ? <SprintPlanning projectId={project.id} /> : <KanbanBoard projectId={project.id} />}
+          {activeView === 'takvim' ? <ProjectCalendar projectId={project.id} /> : activeView === 'gantt' ? <ProjectGantt projectId={project.id} /> : activeView === 'sprintler' ? <SprintPlanning projectId={project.id} /> : activeView === 'oneriler' ? <TaskProposals projectId={project.id} /> : activeView === 'yapay-zeka' ? <MeetingNotesTasks projectId={project.id} /> : activeView === 'is-yuku' ? <WorkloadBalance projectId={project.id} /> : <KanbanBoard projectId={project.id} />}
         </Suspense>
       </section>
 
