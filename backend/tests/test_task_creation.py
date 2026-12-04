@@ -150,15 +150,16 @@ def test_optional_fields_may_be_omitted(client,db_session,creation_data):
 
 
 @requires_creation
-def test_member_cannot_create_task_in_current_sprint(client,db_session,creation_data):
-    # Owner's #149 explicitly defers pending suggestions to US-030 / Sprint 8.
-    # Therefore this Sprint 4 acceptance requires 403, not the future 201 flow.
+def test_member_task_becomes_pending_suggestion(client,db_session,creation_data):
+    # US-030 (Sprint 8): ekip üyesinin oluşturduğu görev öneridir (FR-026, sözleşme 6.2).
+    # Görev ONAY_BEKLIYOR olarak kaydedilir ve ekip üyesinin gönderdiği assignee_id yok sayılır.
     users,project,headers=creation_data
-    before=task_state(db_session)
     response=client.post(f"/api/v1/projects/{project.id}/tasks",headers=headers["member"],
                          json=payload(users) | {"assignee_id":users["admin"].id})
-    assert_error(response,403,"FORBIDDEN")
-    assert task_state(db_session) == before
+    assert response.status_code == 201
+    task=db_session.get(Task,response.json()["id"])
+    assert task.status == TaskStatus.ONAY_BEKLIYOR
+    assert task.assignee_id is None
 
 
 @pytest.mark.parametrize("due", [date(2026,10,24),date(2026,10,25)])

@@ -217,11 +217,14 @@ def create_project_task(
     db: Session = Depends(get_db),
 ):
     """
-    Projeye yeni görev ekler (US-011, FR-024, FR-025, sözleşme 6.2).
-    Erişim: Yönetici ve proje üyesi (FR-012, FR-013).
+    Projeye yeni görev ekler (US-011, US-030, FR-024 – FR-026, sözleşme 6.2).
+    Erişim: Proje üyesi (FR-013).
     - Proje yoksa 404 PROJECT_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
-    - Ekip üyesi eklemeye çalışırsa 403 FORBIDDEN (Sprint 8'de US-030 ile onay mekanizması gelecek)
+    - Yönetici oluşturursa görev TODO olarak kaydedilir.
+    - Ekip üyesi oluşturursa görev önerisidir (US-030): ONAY_BEKLIYOR olarak kaydedilir,
+      assignee_id yok sayılır (kapasite kontrolü de yapılmaz) ve projenin yöneticilerine
+      TASK_PENDING_APPROVAL bildirimi gider. Kurallar app/services/tasks.create_task içindedir.
     """
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
@@ -234,9 +237,6 @@ def create_project_task(
     )
     if not member:
         raise ProjectAccessDeniedException()
-
-    if current_user.role != SystemRole.YONETICI.value:
-        raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     task = create_task(db, project_id, task_in, current_user, parent=None)
     return build_task_response(task)

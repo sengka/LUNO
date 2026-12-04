@@ -462,8 +462,8 @@ def test_admin_creates_task_successfully(client: TestClient, db_session: Session
     assert data["subtask_count"] == 0
 
 
-def test_member_cannot_create_task_forbidden(client: TestClient, db_session: Session):
-    """US-011: Ekip üyesinin görev oluşturması/önermesi Sprint 8'e kadar 403 FORBIDDEN döner."""
+def test_member_creates_task_as_pending_suggestion(client: TestClient, db_session: Session):
+    """US-030 / FR-026: Ekip üyesinin oluşturduğu görev öneridir; ONAY_BEKLIYOR olarak kaydedilir."""
     admin_data = create_user(client, "Admin US11-2", "admin_us11_2@luno.com")
     promote_to_admin(db_session, admin_data["id"])
     project = create_project(db_session, admin_data["id"])
@@ -476,9 +476,9 @@ def test_member_cannot_create_task_forbidden(client: TestClient, db_session: Ses
 
     payload = {"title": "Ekip üyesi görevi"}
     res = client.post(f"/api/v1/projects/{project.id}/tasks", json=payload, headers=headers)
-    assert res.status_code == 403
-    assert res.json()["error"]["code"] == "FORBIDDEN"
-    assert res.json()["error"]["message"] == "Bu işlem için yetkiniz yok."
+    assert res.status_code == 201
+    assert res.json()["status"] == "ONAY_BEKLIYOR"
+    assert res.json()["created_by"]["id"] == member_data["id"]
 
 
 def test_admin_not_member_cannot_create_task(client: TestClient, db_session: Session):
