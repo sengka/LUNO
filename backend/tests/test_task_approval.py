@@ -75,10 +75,9 @@ def setup(db_session):
 def _propose(client, setup, title: str = "Üye önerisi", **fields) -> dict:
     """Ekip üyesi alt görev önerir: durum ONAY_BEKLIYOR olur (FR-026, sözleşme 6.10).
 
-    Ana görev önerisi (6.2) US-030 ile açılacağı için (şu an ekip üyesine 403 dönüyor),
-    onay bekleyen görevler bugün bu yoldan oluşur. Onaylama ve reddetme kuralları görevin
-    ana görev mi alt görev mi olduğuna bakmaz; ana görev hâli ayrıca test ediliyor
-    (test_pending_main_task_can_be_approved).
+    Onaylama ve reddetme kuralları görevin ana görev mi alt görev mi olduğuna bakmaz; ana görev
+    önerisi (6.2, US-030) ayrıca test ediliyor (test_pending_main_task_can_be_approved ve
+    tests/test_task_proposal.py).
     """
     payload = {"title": title, **fields}
     resp = client.post(

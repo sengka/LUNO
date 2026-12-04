@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.8 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v1.9 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -17,6 +17,7 @@
 | v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
 | v1.7 | 3 Aralık 2026 | 13.7 Proje chatbotu: mesaj 1–1000 karakter, geçmişten son 10 mesaj; `proposed_action` yalnızca `CREATE_TASK` ve yalnızca Yöneticiye, `endpoint` backend'de yazılır, teslim tarihi metindeki ifadeden backend'de çözülür; hata tablosu eklendi (#369) |
 | v1.8 | 3 Aralık 2026 | Uygulama durumu güncellendi, uç nokta ve alan değişikliği yok: 3.5 – 3.8 (#384) ve 13.7 (#390) yazıldığı için "Henüz yazılmadı" notları ve 1.7'deki satırları kaldırıldı; 1.7'de yalnızca 9.4 bildirim tercihleri kaldı |
+| v1.9 | 4 Aralık 2026 | US-030 açıldı: ekip üyesi 6.2 ile görev önerebilir (`ONAY_BEKLIYOR`, `assignee_id` yok sayılır, yöneticilere `TASK_PENDING_APPROVAL`); 1.7'deki "henüz açılmadı" notu kaldırıldı. Uç nokta ve alan değişikliği yok |
 
 ## İçindekiler
 
@@ -152,8 +153,6 @@ Sözleşmedeki uç noktaların hepsi yazıldı; aşağıdakiler henüz yazılmad
 | Uç nokta | Bölüm | Story |
 |---|---|---|
 | `GET /notifications/preferences` · `PATCH /notifications/preferences` | 9.4 | US-036, US-048 |
-
-Ekip üyesinin **ana görev** önermesi (6.2 rol kuralı) da henüz açılmadı: `POST /projects/{project_id}/tasks` şu an ekip üyesine `403 FORBIDDEN` döner, öneri yalnızca alt görevle (6.10) yapılabilir. Kural US-030 ile açılacaktır; onaylama ve reddetme (6.8 – 6.9) hazırdır.
 
 Gantt'taki `progress_percent` (7.3) şu an onay bekleyen ve reddedilen alt görevleri de sayıyor; 7.3'teki kurala (yalnızca aktif alt görevler) göre düzeltilecektir.
 
