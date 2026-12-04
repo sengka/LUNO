@@ -24,6 +24,7 @@ import { Logo } from '@/components/Logo'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useAuth } from '@/features/auth/auth-context'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
+import { ProjectChatbot } from '@/features/ai/ProjectChatbot'
 import { cn } from '@/lib/utils'
 import { ROLE_LABELS, type User } from '@/types/api'
 
@@ -166,6 +167,8 @@ export function AppLayout() {
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Outlet />
+        {/* US-054: proje asistanı her sayfada sağ altta */}
+        <ProjectChatbot />
       </main>
     </div>
   )
