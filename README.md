@@ -6,6 +6,10 @@ Yönetici proje açar, görevleri tanımlar ve ekip üyelerine atar. Ekip üyele
 
 LUNO'yu benzerlerinden ayıran taraf, geleceğe dair uyarı vermesidir: her görevin gecikme riskini hesaplar, bir kişiye fazla iş yüklenmek üzereyken uyarır ve her kullanıcıya "bugün neye odaklanmalısın" listesi çıkarır. LLM destekli özellikler ise toplantı notlarından görev çıkarma, büyük işleri alt görevlere bölme ve uzun tartışmaları özetleme gibi işleri kısaltır.
 
+> İlk kez mi kullanıyorsunuz? [Docker ile yerel kurulum](#kurulum) adımlarını izleyin; uygulama açıldıktan sonra [Kullanıcı Kılavuzu](docs/kullanici-kilavuzu.md) ile temel akışları deneyin.
+
+**Hızlı bağlantılar:** [Özellikler](#özellikler) · [Docker kurulumu](#docker-compose-ile-çalıştırma) · [Kullanıcı Kılavuzu](docs/kullanici-kilavuzu.md) · [Canlı yayın](#canlı-yayın-render--supabase)
+
 ## Özellikler
 
 **Temel modüller**
