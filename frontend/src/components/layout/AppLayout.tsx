@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import {
   ChevronDownIcon,
   FolderIcon,
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
+  MoonIcon,
+  SunIcon,
   UserIcon,
   UsersIcon,
   type LucideIcon,
@@ -22,9 +26,11 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Logo } from '@/components/Logo'
 import { UserAvatar } from '@/components/UserAvatar'
+import { authApi } from '@/features/auth/api'
 import { useAuth } from '@/features/auth/auth-context'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { ProjectChatbot } from '@/features/ai/ProjectChatbot'
+import { applyTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { ROLE_LABELS, type User } from '@/types/api'
 
@@ -40,7 +46,12 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Kontrol Paneli', icon: LayoutGridIcon },
   { to: '/projeler', label: 'Projeler', icon: FolderIcon },
   // US-004: Ekip üyesi bu sayfayı menüde görmez
-  { to: '/kullanicilar', label: 'Kullanıcılar', icon: UsersIcon, adminOnly: true },
+  {
+    to: '/kullanicilar',
+    label: 'Kullanıcılar',
+    icon: UsersIcon,
+    adminOnly: true,
+  },
 ]
 
 function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: boolean; onNavigate?: () => void }) {
@@ -58,9 +69,7 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
             className={({ isActive }) =>
               cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'bg-secondary text-brand'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                isActive ? 'bg-secondary text-brand' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )
             }
           >
@@ -84,14 +93,38 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
 export function AppLayout() {
   const { user, isAdmin, signOut } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [signingOut, setSigningOut] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [savingTheme, setSavingTheme] = useState(false)
+
+  // FR-065: giriş yapıldığında ve kullanıcı değiştiğinde kayıtlı tema uygulanır
+  useEffect(() => {
+    if (user) applyTheme(user.theme)
+  }, [user])
 
   // US-003: token silinir, giriş sayfasına dönülür
   const handleSignOut = async () => {
     setSigningOut(true)
     await signOut()
     navigate('/giris', { replace: true })
+  }
+
+  // Önce ekranda uygula, sonra kaydet. Kayıt başarısız olursa eski temaya dön.
+  const handleToggleTheme = async () => {
+    if (!user) return
+    const next = user.theme === 'DARK' ? 'LIGHT' : 'DARK'
+    setSavingTheme(true)
+    applyTheme(next)
+    try {
+      const updated = await authApi.updateProfile({ theme: next })
+      queryClient.setQueryData(['auth', 'me'], updated)
+    } catch {
+      applyTheme(user.theme)
+      toast.error('Tema kaydedilemedi, lütfen tekrar dene.')
+    } finally {
+      setSavingTheme(false)
+    }
   }
 
   if (!user) return null
@@ -141,6 +174,10 @@ export function AppLayout() {
               <DropdownMenuItem onSelect={() => navigate('/profil')}>
                 <UserIcon />
                 Profilim
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={savingTheme} onSelect={handleToggleTheme}>
+                {user.theme === 'DARK' ? <SunIcon /> : <MoonIcon />}
+                {user.theme === 'DARK' ? 'Aydınlık temaya geç' : 'Karanlık temaya geç'}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" disabled={signingOut} onSelect={handleSignOut}>
