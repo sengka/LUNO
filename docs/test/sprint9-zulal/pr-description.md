@@ -102,4 +102,3 @@ Referans: #344, #361. Otomatik kapanış ifadesi kullanılmadı; merge yapılmay
 - [x] Commit mesajlarım kurala uygun
 - [x] Gizli bilgi (.env, API anahtarı) eklemedim
 - [ ] Board'daki kartı güncelledim (bu aşamada görevler kapatılmadı)
-
