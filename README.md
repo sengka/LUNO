@@ -176,16 +176,16 @@ Render'ın ücretsiz backend servisi bir süre kullanılmadığında uykuya geç
 
 ### Zamanlanmış işler
 
-Backend, FastAPI uygulamasının yaşam döngüsüne bağlı APScheduler 3.x `AsyncIOScheduler` kullanır. Render Blueprint `SCHEDULER_ENABLED=true` ve `SCHEDULER_INTERVAL_SECONDS=60` ayarlarıyla tek backend örneğinde zamanlayıcıyı açar. İlk örnek iş, Render loglarında düzenli görünen bir sağlık kaydıdır; gerçek bildirim ve teslim hatırlatmaları için daha sonra iş fonksiyonları eklenecektir. Yerel `.env.example` ayarında zamanlayıcı kapalıdır.
+Backend, FastAPI uygulamasının yaşam döngüsüne bağlı APScheduler 3.x `AsyncIOScheduler` kullanır. Render Blueprint `SCHEDULER_ENABLED=true` ve `SCHEDULER_INTERVAL_SECONDS=60` ayarlarıyla tek backend örneğinde zamanlayıcıyı açar. Görev teslim ve güncelleme hatırlatmaları her gün 09.00'da, haftalık proje özeti pazartesi 09.00'da Türkiye saatine göre çalışır. Hatırlatma ve özet gönderimleri tekrarlı çalıştırmalara karşı veritabanında kayıt tutar. Yerel `.env.example` ayarında zamanlayıcı kapalıdır.
 
 APScheduler 3.x zamanlayıcısı her uygulama sürecinde ayrı çalışır. Bu nedenle Render'da backend örnek sayısını **1** tutun; yatay çoğaltma yapılacaksa zamanlanmış işler ayrı bir worker servisine taşınmalı ve dağıtık koordinasyon eklenmelidir. Yayından sonra Render'da `Zamanlanmış işler başlatıldı` ve dakikada bir `Zamanlanmış iş altyapısı çalışıyor.` loglarını kontrol edin. Bu örnek iş, Render servisi uykuya geçerse çalışmaz; sürekli zamanlama garantisi vermez.
 
 ### E-posta (Brevo)
 
-Şifre sıfırlama bağlantısı (US-027) e-postayla gönderilir. Backend, e-postayı [Brevo](https://www.brevo.com) HTTP API'si üzerinden gönderir; SMTP kullanılmadığı için barındırma ortamının SMTP portlarına bağlı değildir. Anahtar yalnızca backend ortamında tutulur, frontend'e konmaz.
+Şifre sıfırlama, görev atama, görev yorumu ve hatırlatma e-postaları; ayrıca haftalık proje özeti bu servis üzerinden gönderilir. Backend, e-postayı [Brevo](https://www.brevo.com) HTTP API'si üzerinden gönderir; SMTP kullanılmadığı için barındırma ortamının SMTP portlarına bağlı değildir. Anahtar yalnızca backend ortamında tutulur, frontend'e konmaz.
 
 - **Yerel geliştirme ve testler:** `EMAIL_BACKEND=console` (varsayılan). E-posta gönderilmez; içeriği (şifre yenileme bağlantısı dahil) backend'in çalıştığı terminale yazılır.
-- **Canlı ortam:** Brevo'da hesap açın, gönderen olarak kullanılacak adresi Brevo panelinde doğrulayın (gönderenler / senders bölümü) ve bir API anahtarı oluşturun (SMTP & API bölümü). Ardından Render'da backend'in **Environment** bölümüne aşağıdakileri birlikte ekleyin:
+- **Canlı ortam:** Render Blueprint e-posta gönderimini `disabled` olarak bırakır; böylece Brevo ayarlanana kadar mesaj içeriği sunucu loglarına yazılmaz. Canlı e-posta gerektiğinde Brevo'da hesap açın, gönderen olarak kullanılacak adresi doğrulayın (gönderenler / senders bölümü) ve API anahtarı oluşturun (SMTP & API bölümü). Ardından Render'da backend'in **Environment** bölümünde `EMAIL_BACKEND` değerini `brevo` yapıp aşağıdaki anahtarları girin:
 
 | Değişken | Değer |
 |---|---|
@@ -194,7 +194,7 @@ APScheduler 3.x zamanlayıcısı her uygulama sürecinde ayrı çalışır. Bu n
 | `EMAIL_FROM` | Brevo'da doğrulanmış gönderen adresi |
 | `EMAIL_FROM_NAME` | `LUNO` (isteğe bağlı) |
 
-`EMAIL_BACKEND=brevo` olup `BREVO_API_KEY` veya `EMAIL_FROM` boşsa backend başlamaz; bu yüzden üçünü aynı anda girin. Gönderim başarısız olursa "Şifremi unuttum" yanıtı değişmez, hata backend günlüğüne yazılır; gönderilen e-postalar Brevo panelinde de görülebilir. Gönderen adresi alan adına sahip olunmayan bir adres olduğunda e-postalar spam klasörüne düşebilir; canlıya aldıktan sonra bir kez deneyin.
+`EMAIL_BACKEND=brevo` olup `BREVO_API_KEY` veya `EMAIL_FROM` boşsa backend başlamaz; bu yüzden üç değeri birlikte girin. Gönderim başarısız olursa ana işlem yanıtı değişmez ve hata günlüğe yazılır; e-posta içeriği ve alıcı adresi günlüğe eklenmez. Gönderilen e-postalar Brevo panelinde görülebilir.
 
 ### Backend
 

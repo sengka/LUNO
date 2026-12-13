@@ -30,6 +30,15 @@ services:
         value: "true"
       - key: SCHEDULER_INTERVAL_SECONDS
         value: "60"
+      # Email stays disabled until the project adds verified Brevo credentials.
+      - key: EMAIL_BACKEND
+        value: disabled
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: LUNO
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY

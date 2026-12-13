@@ -43,7 +43,7 @@ class Settings(BaseSettings):
 
     # E-posta (US-027; ileride US-036, US-038). "console": gönderilmez, terminale yazılır
     # (geliştirme, testler). "brevo": Brevo HTTP API'si (canlı ortam). Anahtar yalnızca backend'de.
-    EMAIL_BACKEND: Literal["console", "brevo"] = "console"
+    EMAIL_BACKEND: Literal["console", "disabled", "brevo"] = "console"
     BREVO_API_KEY: str = ""
     EMAIL_FROM: str = ""  # Brevo'da doğrulanmış gönderen adresi
     EMAIL_FROM_NAME: str = "LUNO"
