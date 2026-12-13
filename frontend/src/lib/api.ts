@@ -58,7 +58,7 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: Method, path: string, body?: unknown, options?: { signal?: AbortSignal }): Promise<T> {
   const headers = authHeaders()
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
@@ -68,6 +68,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: options?.signal,
     })
   } catch {
     throw networkError()
@@ -112,13 +113,15 @@ function upload<T>(path: string, formData: FormData, onProgress?: (percent: numb
 function filenameFromHeader(header: string | null) {
   if (!header) return null
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)
-  if (encoded) return decodeURIComponent(encoded[1])
+  if (encoded) {
+    try { return decodeURIComponent(encoded[1]) } catch { /* Geçersiz başlıkta güvenli yedek ad kullanılır. */ }
+  }
   const plain = /filename="?([^";]+)"?/i.exec(header)
   return plain ? plain[1] : null
 }
 
 // Token gerektiren dosyayı indirip tarayıcıya kaydettirir (düz bağlantı Authorization başlığı gönderemez)
-async function download(path: string, fallbackName: string) {
+async function download(path: string, fallbackName: string, expected?: { contentType: string; extension: string }) {
   const headers = authHeaders()
 
   let response: Response
@@ -133,19 +136,36 @@ async function download(path: string, fallbackName: string) {
   }
 
   // Başlık CORS ile açılmadıysa okunamaz; o zaman listedeki dosya adı kullanılır
-  const name = filenameFromHeader(response.headers.get('Content-Disposition')) ?? fallbackName
-  const url = URL.createObjectURL(await response.blob())
+  if (expected && response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== expected.contentType) {
+    throw new Error('Sunucu beklenen rapor dosyası yerine farklı bir yanıt döndürdü. Lütfen tekrar dene.')
+  }
+  const rawName = filenameFromHeader(response.headers.get('Content-Disposition')) ?? fallbackName
+  let name = Array.from(rawName, char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 || char === '/' || char === '\\' ? '_' : char).join('')
+  if (expected && !name.toLowerCase().endsWith(`.${expected.extension}`)) name = fallbackName
+  const blob = await response.blob()
+  if (expected && blob.size === 0) throw new Error('Rapor dosyası boş. Lütfen tekrar dene.')
+  if (expected) {
+    const signature = new Uint8Array(await blob.slice(0, 5).arrayBuffer())
+    const valid = expected.extension === 'pdf'
+      ? String.fromCharCode(...signature) === '%PDF-'
+      : signature[0] === 0x50 && signature[1] === 0x4b && signature[2] === 0x03 && signature[3] === 0x04
+    if (!valid) throw new Error('Geçerli bir rapor dosyası alınamadı. Lütfen tekrar dene.')
+  }
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
   link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
+  try {
+    document.body.append(link)
+    link.click()
+  } finally {
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
+  get: <T>(path: string, options?: { signal?: AbortSignal }) => request<T>('GET', path, undefined, options),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
