@@ -26,3 +26,21 @@ class NotificationListResponse(BaseModel):
     page: int
     limit: int
     unread_count: int
+
+
+class NotificationPreferencesResponse(BaseModel):
+    """Kanallar bağımsız olarak açılıp kapatılabilir (sözleşme 9.4)."""
+
+    in_app_enabled: bool
+    email_enabled: bool
+    weekly_summary_enabled: bool
+
+
+class NotificationPreferencesUpdateRequest(BaseModel):
+    """PATCH gövdesi yalnızca değiştirilecek tercihleri kabul eder."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    in_app_enabled: Optional[bool] = None
+    email_enabled: Optional[bool] = None
+    weekly_summary_enabled: Optional[bool] = None

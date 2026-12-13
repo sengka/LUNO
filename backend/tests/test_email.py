@@ -17,11 +17,16 @@ from app.services.email import (
     BREVO_SEND_URL,
     BrevoEmailService,
     ConsoleEmailService,
+    DisabledEmailService,
     EmailError,
     EmailMessage,
     get_email_service,
     password_reset_email,
     send_email_safely,
+    task_assigned_email,
+    task_comment_email,
+    task_reminder_email,
+    weekly_summary_email,
 )
 
 MESSAGE = EmailMessage(
@@ -110,6 +115,16 @@ def test_default_backend_is_console(monkeypatch):
     assert isinstance(get_email_service(), ConsoleEmailService)
 
 
+def test_disabled_backend_does_not_log_message_content(monkeypatch, caplog):
+    monkeypatch.setattr("app.services.email.settings.EMAIL_BACKEND", "disabled")
+    service = get_email_service()
+
+    assert isinstance(service, DisabledEmailService)
+    assert send_email_safely(service, MESSAGE) is False
+    assert "ayse@example.com" not in caplog.text
+    assert "Düz metin" not in caplog.text
+
+
 def test_console_backend_prints_instead_of_sending():
     stream = io.StringIO()
     ConsoleEmailService(stream).send(MESSAGE)
@@ -133,6 +148,42 @@ def test_password_reset_email_content_and_html_escaping():
     assert "<b>Ayşe</b>" not in message.html
     assert "&lt;b&gt;Ayşe&lt;/b&gt;" in message.html
     assert "token=abc&amp;x=1" in message.html
+
+
+def test_task_assignment_email_contains_task_context_and_escapes_html():
+    message = task_assigned_email(
+        "ayse@example.com", "<Ayşe>", "Sena", "<script>görev</script>", "Mobil & Web"
+    )
+    assert message.to_email == "ayse@example.com"
+    assert "Mobil & Web" in message.text
+    assert "<script>görev</script>" in message.text
+    assert "&lt;Ayşe&gt;" in message.html
+    assert "&lt;script&gt;görev&lt;/script&gt;" in message.html
+    assert "Mobil &amp; Web" in message.html
+
+
+def test_notification_emails_escape_user_content_and_include_summary_counts():
+    comment = task_comment_email(
+        "ayse@example.com", "Ayşe", "<Sena>", "<Görev>", "Web & Mobil", "<script>not</script>"
+    )
+    assert "<script>not</script>" in comment.text
+    assert "&lt;script&gt;not&lt;/script&gt;" in comment.html
+    assert "Web &amp; Mobil" in comment.html
+
+    reminder = task_reminder_email(
+        "ayse@example.com", "Ayşe", "<Görev>", "Web & Mobil", "due", "2026-12-16"
+    )
+    assert "2026-12-16" in reminder.text
+    assert "&lt;Görev&gt;" in reminder.html
+
+    summary = weekly_summary_email(
+        "ayse@example.com", "Ayşe", "2026-12-07", "2026-12-13",
+        [{"name": "Web & Mobil", "progress": 50, "done": 1, "total": 2,
+          "statuses": {"Yapılacak": 1, "Tamamlandı": 1}}],
+    )
+    assert "%50" in summary.text
+    assert "Yapılacak: 1" in summary.text
+    assert "Web &amp; Mobil" in summary.html
 
 
 def test_send_email_safely_swallows_errors():

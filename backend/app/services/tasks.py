@@ -26,6 +26,7 @@ from app.schemas.task import TaskCreateRequest
 from app.services.capacity import ensure_assignment_capacity
 from app.services.ordering import next_position
 from app.services.sprints import validate_sprint_for_project
+from app.services.notification_delivery import add_in_app_notification
 
 
 # Alt görev listesi yüksek öncelikten düşüğe sıralanır (US-046, FR-039). Önceliği olmayan
@@ -132,7 +133,8 @@ def create_task(
     db.flush()
 
     if is_admin and assignee_id is not None and assignee_id != current_user.id:
-        db.add(
+        add_in_app_notification(
+            db,
             Notification(
                 user_id=assignee_id,
                 type=NotificationType.TASK_ASSIGNED,
@@ -154,7 +156,8 @@ def create_task(
             .all()
         )
         for manager in managers:
-            db.add(
+            add_in_app_notification(
+                db,
                 Notification(
                     user_id=manager.id,
                     type=NotificationType.TASK_PENDING_APPROVAL,

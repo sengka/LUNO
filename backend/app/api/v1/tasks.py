@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,8 @@ from app.services.capacity import ensure_assignment_capacity
 from app.services.dependencies import add_dependency, remove_dependency
 from app.services.ordering import move_task
 from app.services.tasks import create_task, priority_rank
+from app.services.email import get_email_service
+from app.services.notification_delivery import add_in_app_notification, queue_task_assignment_email
 from app.services.sprints import validate_sprint_for_project
 from app.services.risk import (
     RISKABLE_STATUSES,
@@ -213,8 +215,10 @@ def build_task_response(
 def create_project_task(
     project_id: int,
     task_in: TaskCreateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    email_service=Depends(get_email_service),
 ):
     """
     Projeye yeni görev ekler (US-011, US-030, FR-024 – FR-026, sözleşme 6.2).
@@ -239,6 +243,7 @@ def create_project_task(
         raise ProjectAccessDeniedException()
 
     task = create_task(db, project_id, task_in, current_user, parent=None)
+    queue_task_assignment_email(background_tasks, db, task, current_user, email_service)
     return build_task_response(task)
 
 
@@ -798,8 +803,10 @@ def delete_task(
 def update_task_assignee(
     task_id: int,
     assignee_in: TaskAssigneeUpdateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    email_service=Depends(get_email_service),
 ):
     """
     Görevi bir proje üyesine atar veya atamasını kaldırır (US-012, FR-030, sözleşme 6.6).
@@ -860,7 +867,8 @@ def update_task_assignee(
         and assignee_in.assignee_id != current_user.id
         and assignee_in.assignee_id != previous_assignee_id
     ):
-        db.add(
+        add_in_app_notification(
+            db,
             Notification(
                 user_id=assignee_in.assignee_id,
                 type=NotificationType.TASK_ASSIGNED,
@@ -874,6 +882,9 @@ def update_task_assignee(
 
     db.commit()
     db.refresh(task)
+
+    if assignee_in.assignee_id is not None and assignee_in.assignee_id != previous_assignee_id:
+        queue_task_assignment_email(background_tasks, db, task, current_user, email_service)
 
     return build_task_response(task)
 
@@ -976,7 +987,8 @@ def _notify_proposer(
     proposer_id = task.created_by_id
     if proposer_id is None or proposer_id == current_user.id:
         return
-    db.add(
+    add_in_app_notification(
+        db,
         Notification(
             user_id=proposer_id,
             type=notification_type,
@@ -1128,8 +1140,10 @@ def delete_task_dependency(
 def create_subtask(
     task_id: int,
     task_in: TaskCreateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    email_service=Depends(get_email_service),
 ):
     """
     Ana göreve bağlı alt görev oluşturur (US-033, FR-038, FR-039, sözleşme 6.10).
@@ -1153,4 +1167,5 @@ def create_subtask(
         raise ProjectAccessDeniedException()
 
     subtask = create_task(db, parent.project_id, task_in, current_user, parent=parent)
+    queue_task_assignment_email(background_tasks, db, subtask, current_user, email_service)
     return build_task_response(subtask)

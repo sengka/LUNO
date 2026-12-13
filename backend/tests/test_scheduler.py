@@ -5,14 +5,15 @@ from app import main as main_module
 from app.scheduler import create_scheduler, scheduler_heartbeat
 
 
-def test_create_scheduler_registers_single_heartbeat_job():
+def test_create_scheduler_registers_heartbeat_reminder_and_weekly_jobs():
     scheduler = create_scheduler(interval_seconds=60)
 
-    jobs = scheduler.get_jobs()
+    jobs = {job.id: job for job in scheduler.get_jobs()}
 
-    assert len(jobs) == 1
-    assert jobs[0].id == "scheduler_heartbeat"
-    assert jobs[0].trigger.interval.total_seconds() == 60
+    assert set(jobs) == {"scheduler_heartbeat", "daily_task_reminders", "weekly_summary_emails"}
+    assert jobs["scheduler_heartbeat"].trigger.interval.total_seconds() == 60
+    assert jobs["daily_task_reminders"].trigger.fields[5].expressions[0].__str__() == "9"
+    assert jobs["weekly_summary_emails"].trigger.fields[4].expressions[0].__str__() == "mon"
 
 
 def test_scheduler_heartbeat_logs_probe(caplog):

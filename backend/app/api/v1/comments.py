@@ -1,7 +1,7 @@
 """Yorumlar API uç noktaları (US-020, FR-050, sözleşme 8.5 ve 8.6)."""
 
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -21,6 +21,9 @@ from app.models.user import User
 from app.schemas.comment import CommentCreateRequest, CommentListResponse, CommentResponse
 from app.schemas.project import UserSummary
 from app.core.pagination import MAX_PAGE
+from app.services.notification_delivery import add_in_app_notification
+from app.services.notification_delivery import queue_task_comment_emails
+from app.services.email import get_email_service
 
 router = APIRouter(tags=["Yorumlar"])
 
@@ -110,8 +113,10 @@ def list_task_comments(
 def create_task_comment(
     task_id: int,
     comment_in: CommentCreateRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    email_service=Depends(get_email_service),
 ):
     """
     Göreve yeni bir yorum ekler (US-020, FR-050, sözleşme 8.5).
@@ -147,7 +152,8 @@ def create_task_comment(
     if recipient_ids:
         message = f"{current_user.full_name}, '{task.title}' görevine yorum yazdı."
         for recipient_id in recipient_ids:
-            db.add(
+            add_in_app_notification(
+                db,
                 Notification(
                     user_id=recipient_id,
                     type=NotificationType.COMMENT_ADDED,
@@ -158,6 +164,16 @@ def create_task_comment(
                     created_at=now,
                 )
             )
+
+        queue_task_comment_emails(
+            background_tasks,
+            db,
+            task,
+            current_user,
+            recipient_ids,
+            comment.body,
+            email_service,
+        )
 
     db.commit()
     db.refresh(comment)

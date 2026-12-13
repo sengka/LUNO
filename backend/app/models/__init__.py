@@ -5,6 +5,7 @@ from app.models.enums import NotificationType, Priority, TaskStatus
 from app.models.file import ProjectFile
 from app.models.label import Label, task_labels
 from app.models.notification import Notification
+from app.models.notification_delivery_log import NotificationDeliveryLog
 from app.models.notification_preference import NotificationPreference
 from app.models.project import Project
 from app.models.project_invite import ProjectInvite
@@ -17,6 +18,7 @@ __all__ = [
     "Comment",
     "Label",
     "Notification",
+    "NotificationDeliveryLog",
     "NotificationPreference",
     "NotificationType",
     "Priority",

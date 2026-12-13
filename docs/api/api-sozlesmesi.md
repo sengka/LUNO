@@ -148,13 +148,7 @@ Alan doğrulama hatası (422):
 
 ### 1.7 Uygulama durumu
 
-Sözleşmedeki uç noktaların hepsi yazıldı; aşağıdakiler henüz yazılmadı ve kendi story'leriyle gelecek. Frontend bu adresleri çağırmadan önce ilgili işin birleştiğini kontrol etmelidir.
-
-| Uç nokta | Bölüm | Story |
-|---|---|---|
-| `GET /notifications/preferences` · `PATCH /notifications/preferences` | 9.4 | US-036, US-048 |
-
-Gantt'taki `progress_percent` (7.3) şu an onay bekleyen ve reddedilen alt görevleri de sayıyor; 7.3'teki kurala (yalnızca aktif alt görevler) göre düzeltilecektir.
+Sözleşmedeki API uç noktaları uygulanmıştır.
 
 ### 1.6 Listeleme ve sayfalama
 
@@ -933,13 +927,13 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 ### 9.4 Bildirim tercihlerini getir / güncelle
 `GET /notifications/preferences` · `PATCH /notifications/preferences` · Giriş yapmış · US-036, US-048 · FR-053, FR-058, FR-059 · Sprint 8
 
-> **Henüz yazılmadı** (bkz. 1.7). Bu uç nokta çağrıldığında 404 döner.
+`PATCH` yalnızca değiştirilecek tercih alanlarını kabul eder; gönderilmeyen alanlar korunur. Fazladan alan gönderilirse `422 VALIDATION_ERROR` döner. Tercih kaydı bulunmayan kullanıcının varsayılanı uygulama içi bildirimler açık, e-posta ve haftalık özet kapalıdır.
 
 ```json
 { "in_app_enabled": true, "email_enabled": false, "weekly_summary_enabled": false }
 ```
 
-**Yanıt · 200:** Güncel tercihler
+**Yanıt · 200:** Güncel tercihler. Görev atama, görev yorumu ve hatırlatma e-postaları yalnızca `email_enabled` açıksa gönderilir; e-posta hatası ana işlemin yanıtını başarısız yapmaz. `in_app_enabled` kapalıysa yeni uygulama içi bildirim kaydı oluşturulmaz. Haftalık özet yalnızca `weekly_summary_enabled` tercihine bağlıdır. Kanallar birbirinden bağımsızdır.
 
 ---
 
@@ -1262,10 +1256,10 @@ Bu işler uç nokta değildir; backend'de APScheduler ile zamanlanmış görev o
 
 | İş | Ne zaman | Ne yapar | FR | Sorumlu |
 |---|---|---|---|---|
-| Teslim tarihi hatırlatması | Her gün 09:00 | Teslimine 2 gün veya daha az kalmış, `DONE` olmayan görevlerin sahibine `DUE_DATE_SOON` bildirimi (aynı görev için günde en fazla bir kez) | FR-056 | Salih Bilgin |
-| Güncellenmeyen görev hatırlatması | Her gün 09:00 | 4 gündür güncellenmemiş, `DONE` olmayan görevlerin sahibine `TASK_STALE` bildirimi | FR-057 | Salih Bilgin |
-| E-posta bildirimleri | Bildirim oluştuğunda | Kullanıcının `email_enabled` tercihi açıksa ilgili bildirimi e-postayla gönderir | FR-053, FR-055 | Salih Bilgin |
-| Haftalık özet e-postası | Pazartesi 09:00 | `weekly_summary_enabled` açık kullanıcılara proje ilerlemesi ve görev durumları özeti | FR-059 | Salih Bilgin |
+| Teslim tarihi hatırlatması | Her gün 09:00 | Teslimi 0–2 gün içinde olan açık ve atanmış görevin sahibine `DUE_DATE_SOON` uygulama içi bildirim ve tercihe bağlı e-posta; aynı görev için günde en fazla bir kez | FR-056 | Salih Bilgin |
+| Güncellenmeyen görev hatırlatması | Her gün 09:00 | 4 gündür güncellenmeyen açık ve atanmış görevin sahibine `TASK_STALE` uygulama içi bildirim ve tercihe bağlı e-posta; aynı görev için günde en fazla bir kez | FR-057 | Salih Bilgin |
+| E-posta bildirimleri | Atama veya görev yorumu oluştuğunda | Kullanıcının `email_enabled` tercihi açıksa görev atama veya yorum e-postası gönderir | FR-053, FR-055 | Salih Bilgin |
+| Haftalık özet e-postası | Pazartesi 09:00 | `weekly_summary_enabled` açık kullanıcılara üyesi oldukları projelerin tamamlanma yüzdesi ve görev durumları özeti; aynı hafta tek kez | FR-059 | Salih Bilgin |
 | Süresi dolmuş token temizliği | Her gün 03:00 | Geçersizler listesindeki süresi dolmuş token'ları siler | — | Esra Musul |
 
 ---
