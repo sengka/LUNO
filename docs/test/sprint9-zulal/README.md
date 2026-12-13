@@ -62,3 +62,7 @@ Bu iki sonraki görev uygulanmadı. Görevler kapatılmadı; PR taslak kalır, m
 ## Süreç temizliği
 
 Bu oturumun backend launcher 2704/10056, worker 13348/19952 ve frontend 4284 süreçleri kimlik/komut satırı doğrulanarak durduruldu. Test sekmeleri kapatıldı; ortak tarayıcı kapatılmadı. 5173/8000 portlarında dinleyici yok. İzole QA veritabanı ve yerel loglar .local-backups altında git dışında korundu.
+
+## Sonraki teslim güncellemesi — #364
+
+Yukarıdaki #344/#361 kayıtları önceki aşamanın kanıtıdır. #364 daha sonraki bu oturumda ayrıca tamamlandı; [bağımlılık ve Gantt test kaydı](dependencies/README.md) güncel sonuçları içerir. #351 uygulanmadı.
