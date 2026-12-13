@@ -34,6 +34,14 @@ export const taskKeys = {
 }
 
 export const tasksApi = {
+  addDependency: (taskId: number, dependsOnId: number) => api.post<Task>(`/tasks/${taskId}/dependencies`, { depends_on_id: dependsOnId }),
+  removeDependency: (taskId: number, dependsOnId: number) => api.delete<void>(`/tasks/${taskId}/dependencies/${dependsOnId}`),
+  dependencyCandidates: (projectId: number, search: string, parentId: number | null, page: number, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(page), limit: '10', include_pending: 'true' })
+    if (search) params.set('search', search)
+    if (parentId !== null) params.set('parent_id', String(parentId))
+    return api.get<Paginated<Task>>(`/projects/${projectId}/tasks?${params}`, { signal })
+  },
   create: (projectId: number, input: CreateTaskInput) => api.post<Task>(`/projects/${projectId}/tasks`, input),
   board: (projectId: number) => api.get<BoardResponse>(`/projects/${projectId}/board`),
   // Sözleşme 6.5: position verilirse kart hedef sütunda o sıraya yerleşir (0 = en üst)

@@ -21,7 +21,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/auth-context'
 import { SprintPlanning } from '@/features/sprints/SprintPlanning'
-import { KanbanBoard } from '@/features/tasks/KanbanBoard'
+import { TaskSearch } from '@/features/tasks/TaskSearch'
 import { TaskCreateDialog } from '@/features/tasks/TaskCreateDialog'
 import { TaskProposals } from '@/features/tasks/TaskProposals'
 import { useProposals } from '@/features/tasks/use-proposals'
@@ -266,7 +266,7 @@ function ProjectDetailContent() {
           )}
         </div>
         <Suspense fallback={<p role="status">Görünüm yükleniyor…</p>}>
-          {activeView === 'takvim' ? <ProjectCalendar projectId={project.id} /> : activeView === 'gantt' ? <ProjectGantt projectId={project.id} /> : activeView === 'sprintler' ? <SprintPlanning projectId={project.id} /> : activeView === 'oneriler' ? <TaskProposals projectId={project.id} /> : activeView === 'yapay-zeka' ? <MeetingNotesTasks projectId={project.id} /> : activeView === 'is-yuku' ? <WorkloadBalance projectId={project.id} /> : <KanbanBoard projectId={project.id} />}
+          {activeView === 'takvim' ? <ProjectCalendar projectId={project.id} /> : activeView === 'gantt' ? <ProjectGantt projectId={project.id} /> : activeView === 'sprintler' ? <SprintPlanning projectId={project.id} /> : activeView === 'oneriler' ? <TaskProposals projectId={project.id} /> : activeView === 'yapay-zeka' ? <MeetingNotesTasks projectId={project.id} /> : activeView === 'is-yuku' ? <WorkloadBalance projectId={project.id} /> : <TaskSearch projectId={project.id} />}
         </Suspense>
       </section>
 

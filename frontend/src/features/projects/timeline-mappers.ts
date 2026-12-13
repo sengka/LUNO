@@ -28,7 +28,13 @@ export function toCalendarEvent(event: CalendarEvent) {
   }
 }
 
-export function toGanttTask(item: GanttItem) {
+export function visibleGanttItems(items: GanttItem[]) {
+  const validDate = (value: string) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+  return items.filter(item => validDate(item.start_date) && validDate(item.due_date) && item.start_date <= item.due_date)
+}
+
+export function toGanttTask(item: GanttItem, visibleIds?: ReadonlySet<number>) {
   return {
     id: String(item.task_id),
     name: item.title,
@@ -36,6 +42,7 @@ export function toGanttTask(item: GanttItem) {
     end: item.due_date,
     progress: item.progress_percent,
     custom_class: `task-${item.status.toLowerCase()}`,
-    // Dependency arrows belong to Sprint 9 (#194).
+    // Frappe dependencies are predecessors: B in A.depends_on draws B → A.
+    dependencies: [...new Set(item.depends_on ?? [])].filter(id => id !== item.task_id && (!visibleIds || visibleIds.has(id))).map(String),
   }
 }

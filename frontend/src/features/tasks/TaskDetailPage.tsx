@@ -1,4 +1,5 @@
 import { RiskBadge } from './RiskBadge'
+import { TaskDependencies } from './TaskDependencies'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -86,6 +87,7 @@ function TaskDetailContent() {
                   </>}
                 </div>
                 <TaskSubtasks key={task.id} task={task} />
+                <TaskDependencies key={`dependencies-${task.id}`} task={task} />
                 <TaskSubtaskSuggestions key={`ai-subtasks-${task.id}`} task={task} />
                 <TaskFiles key={`files-${task.id}`} task={task} />
                 <TaskCommentSummary key={`ai-comments-${task.id}`} taskId={task.id} />

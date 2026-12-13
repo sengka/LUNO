@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { ApiError } from '@/lib/api'
 import { projectsApi } from './api'
-import { addDays, toCalendarEvent, toGanttTask } from './timeline-mappers'
+import { addDays, toCalendarEvent, toGanttTask, visibleGanttItems } from './timeline-mappers'
 import ProjectCalendar from './ProjectCalendar'
 import ProjectGantt from './ProjectGantt'
 import type { CalendarEvent, GanttItem } from './timeline-types'
@@ -39,10 +39,14 @@ describe('API tarih ve alan eşlemeleri', () => {
     expect(toCalendarEvent({ ...calendarEvent, due_date: null })).toMatchObject({ start: '2026-10-06', end: '2026-10-07' })
     expect(toCalendarEvent({ ...calendarEvent, start_date: null, due_date: null })).toBeNull()
   })
-  it('Gantt alanlarını ve kesirli ilerlemeyi korur, Sprint 9 bağımlılıklarını aktarmaz', () => {
+  it('Gantt alanlarını ve kesirli ilerlemeyi korur, bağımlılıkları öncül kimlikleri olarak aktarır', () => {
     const mapped = toGanttTask(ganttItem)
     expect(mapped).toMatchObject({ id: '42', name: 'Giriş ekranı', start: '2026-10-06', end: '2026-10-10', progress: 33.3 })
-    expect(mapped).not.toHaveProperty('dependencies')
+    expect(mapped.dependencies).toEqual(['40'])
+    expect(toGanttTask({ ...ganttItem, depends_on: [40, 40, 42, 99] }, new Set([40, 42])).dependencies).toEqual(['40'])
+  })
+  it('tarihsiz, geçersiz ve ters aralıklı görevleri çizmez', () => {
+    expect(visibleGanttItems([ganttItem, { ...ganttItem, start_date: '' }, { ...ganttItem, start_date: '2026-02-30' }, { ...ganttItem, due_date: '2026-01-01' }])).toEqual([ganttItem])
   })
 })
 
@@ -75,6 +79,19 @@ describe('Takvim', () => {
 })
 
 describe('Gantt', () => {
+  it('gerçek Frappe okları öncülden bekleyene çizer; gizlenen veya eksik hedefleri dışlar', async () => {
+    vi.spyOn(projectsApi, 'gantt').mockResolvedValue({ project: { start_date: '2026-10-01', end_date: '2026-11-30' }, items: [
+      { ...ganttItem, task_id: 40, depends_on: [] }, ganttItem,
+      { ...ganttItem, task_id: 43, parent_id: 42, depends_on: [42, 99] },
+    ] })
+    const view = mount(<ProjectGantt projectId={1} />)
+    await waitFor(() => expect(view.container.querySelector('path[data-from="40"][data-to="42"]')).toBeTruthy())
+    expect(view.container.querySelector('path[data-from="42"][data-to="43"]')).toBeTruthy()
+    expect(view.container.querySelector('path[data-from="99"]')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Alt görevleri göster'))
+    await waitFor(() => expect(view.container.querySelector('path[data-to="43"]')).toBeNull())
+    expect(view.container.querySelector('path[data-from="40"][data-to="42"]')).toBeTruthy()
+  })
   it('gerçek Frappe çubuklarını çizer, alt görev filtresini ve güvenli başlıkları korur', async () => {
     vi.spyOn(projectsApi, 'gantt').mockResolvedValue({ project: { start_date: '2026-10-01', end_date: '2026-11-30' }, items: [ganttItem, { ...ganttItem, task_id: 43, parent_id: 42, title: '<img src=x onerror=alert(1)>', progress_percent: 100 }] })
     const { container } = mount(<ProjectGantt projectId={1} />)
