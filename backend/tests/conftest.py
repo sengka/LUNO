@@ -9,8 +9,29 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
 from app.main import app
 from app.database import Base, enable_sqlite_foreign_keys, get_db
+from app.models.project_member import ProjectMember
+from app.models.user import SystemRole, User
+
+
+@event.listens_for(Session, "before_flush")
+def _default_project_role_from_system_role(session, _flush_context, _instances):
+    """Testlerde proje rolü verilmeden eklenen üyeye migration 0013 kuralını uygular (#388).
+
+    Eski testler üyeyi `ProjectMember(project_id=..., user_id=...)` ile ekler ve sistem rolü
+    YONETICI olan kullanıcıyı projenin yöneticisi sayar. Migration 0013 mevcut veriyi de aynı
+    kuralla taşır: sistem yöneticisi üye → proje yöneticisi, diğerleri → ekip üyesi.
+    Proje rolünü açıkça veren testler (ör. test_project_roles.py) bu kuraldan etkilenmez.
+    """
+    for obj in session.new:
+        if isinstance(obj, ProjectMember) and obj.project_role is None:
+            user = obj.user or session.get(User, obj.user_id)
+            is_admin = user is not None and user.role == SystemRole.YONETICI.value
+            obj.project_role = "YONETICI" if is_admin else "EKIP_UYESI"
 
 # Use in-memory SQLite database for testing
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"

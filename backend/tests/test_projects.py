@@ -88,19 +88,20 @@ def test_create_project_invalid_date_range(client: TestClient, db_session: Sessi
     assert data["error"]["code"] == "INVALID_DATE_RANGE"
     assert data["error"]["message"] == "Bitiş tarihi başlangıç tarihinden önce olamaz."
 
-def test_create_project_as_regular_user_forbidden(client: TestClient):
-    user = create_user(client, "Normal Üye", "regular@luno.com")
+def test_create_project_as_regular_user_becomes_project_admin(client: TestClient):
+    # #388: ekip üyesi de proje oluşturabilir ve o projenin yöneticisi olur.
+    create_user(client, "Normal Üye", "regular@luno.com")
     token = get_auth_token(client, "regular@luno.com")
 
     payload = {
-        "name": "İzinsiz Proje",
+        "name": "Kendi Projem",
         "start_date": "2026-10-05",
         "end_date": "2026-11-30"
     }
     headers = {"Authorization": f"Bearer {token}"}
     response = client.post("/api/v1/projects", json=payload, headers=headers)
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "FORBIDDEN"
+    assert response.status_code == 201
+    assert response.json()["my_role"] == "YONETICI"
 
 def test_create_project_unauthorized(client: TestClient):
     payload = {
@@ -312,6 +313,9 @@ def test_update_project_as_regular_user_forbidden(client: TestClient, db_session
     proj_id = create_res.json()["id"]
 
     member = create_user(client, "Üye P", "member_p@luno.com")
+    # #388: proje üyesi ama proje rolü ekip üyesi olan kişi yönetemez (üye olmayan 403 PROJECT_ACCESS_DENIED alır).
+    db_session.add(ProjectMember(project_id=proj_id, user_id=member["id"], project_role="EKIP_UYESI"))
+    db_session.commit()
     member_token = get_auth_token(client, "member_p@luno.com")
 
     patch_res = client.patch(f"/api/v1/projects/{proj_id}", json={
@@ -373,6 +377,9 @@ def test_delete_project_as_regular_user_forbidden(client: TestClient, db_session
     proj_id = create_res.json()["id"]
 
     member = create_user(client, "Üye D", "member_d@luno.com")
+    # #388: proje üyesi ama proje rolü ekip üyesi olan kişi yönetemez (üye olmayan 403 PROJECT_ACCESS_DENIED alır).
+    db_session.add(ProjectMember(project_id=proj_id, user_id=member["id"], project_role="EKIP_UYESI"))
+    db_session.commit()
     member_token = get_auth_token(client, "member_d@luno.com")
 
     del_res = client.delete(f"/api/v1/projects/{proj_id}", headers={"Authorization": f"Bearer {member_token}"})
@@ -515,6 +522,9 @@ def test_add_project_member_as_regular_user_forbidden(client: TestClient, db_ses
     proj_id = create_res.json()["id"]
 
     member = create_user(client, "Normal Üye", "regular_add@luno.com")
+    # #388: proje üyesi ama proje rolü ekip üyesi olan kişi yönetemez (üye olmayan 403 PROJECT_ACCESS_DENIED alır).
+    db_session.add(ProjectMember(project_id=proj_id, user_id=member["id"], project_role="EKIP_UYESI"))
+    db_session.commit()
     member_token = get_auth_token(client, "regular_add@luno.com")
 
     target = create_user(client, "Hedef", "target@luno.com")

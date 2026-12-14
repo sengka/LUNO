@@ -93,8 +93,10 @@ def test_permission_matrix_preserves_rows(client, planning, op, who):
         "anonymous", "invalid_token") else 403
     assert response.status_code == expected, response.text
     if expected != 200:
+        # #388: yönetici gerektiren uçlarda önce üyelik kontrol edilir; projenin üyesi
+        # olmayan herkes (sistem rolünden bağımsız) PROJECT_ACCESS_DENIED alır.
         code = "UNAUTHORIZED" if expected == 401 else "PROJECT_ACCESS_DENIED" if (
-            read or who == "outside_admin") else "FORBIDDEN"
+            read or who in ("outside_admin", "outsider")) else "FORBIDDEN"
         assert response.json()["error"]["code"] == code
     assert snapshot(c) == before
 

@@ -3,11 +3,11 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_project_member
+from app.api.deps import get_project_member, is_project_admin
 from app.core.exceptions import ForbiddenException
 from app.database import get_db
 from app.models.project_member import ProjectMember
-from app.models.user import SystemRole, User
+from app.models.user import User
 from app.schemas.project import UserSummary
 from app.schemas.workload import WorkloadMember, WorkloadResponse, WorkloadSuggestion
 from app.services.workload import load_project_workload
@@ -28,7 +28,7 @@ def get_project_workload(
 ):
     """
     Projedeki her üyenin açık görev puanı ve kapasitesi (US-025, FR-073).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
 
     - open_points: Üyeye atanmış açık görevlerin (TODO, IN_PROGRESS, REVIEW_TESTING) efor puanı
       toplamı; puansız görev 0 sayılır. Atamadaki kapasite kontrolüyle (6.6) aynı hesap.
@@ -41,10 +41,9 @@ def get_project_workload(
       Öneriler veritabanına yazılmaz; uygulamak için yönetici 6.6 ile atamayı değiştirir.
       Kurallar: app/services/workload.py
     - Proje yoksa 404 PROJECT_NOT_FOUND, üye değilse 403 PROJECT_ACCESS_DENIED,
-      yönetici değilse 403 FORBIDDEN.
+      proje yöneticisi değilse 403 FORBIDDEN.
     """
-    user = db.get(User, membership.user_id)
-    if user.role != SystemRole.YONETICI.value:
+    if not is_project_admin(membership):
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     workload = load_project_workload(db, project_id)

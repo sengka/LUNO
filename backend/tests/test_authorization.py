@@ -66,7 +66,11 @@ def test_member_admin_actions_denied_without_writes(client, db_session, access_d
         target = users[actor] if operation == "own_role" else users["owner"]
         response = client.patch(f"/api/v1/users/{target.id}/role", headers=headers[actor],
                                 json={"role": "YONETICI"})
-    denied(response, "FORBIDDEN", "Bu işlem için yetkiniz yok.")
+    if operation == "invite" and actor == "outsider":
+        # #388: yönetici gerektiren proje uçlarında önce üyelik kontrol edilir.
+        denied(response, "PROJECT_ACCESS_DENIED", "Bu projeye erişim yetkiniz yok.")
+    else:
+        denied(response, "FORBIDDEN", "Bu işlem için yetkiniz yok.")
     db_session.expire_all()
     assert snapshot(db_session) == before
 
@@ -109,7 +113,9 @@ def test_role_demotion_applies_to_existing_token(client, db_session, access_data
     users, project, headers = access_data
     assert client.post(f"/api/v1/projects/{project.id}/invites", headers=headers["owner"]).status_code == 201
     # Setup-only demotion: verifies request-time DB authorization, not the role update endpoint.
-    users["owner"].role = "EKIP_UYESI"
+    # #388: yetkiyi proje rolü belirler; sistem rolü değil proje rolü düşürülür.
+    membership = db_session.query(ProjectMember).filter_by(project_id=project.id, user_id=users["owner"].id).one()
+    membership.project_role = "EKIP_UYESI"
     db_session.commit()
     before = snapshot(db_session)
     denied(client.post(f"/api/v1/projects/{project.id}/invites", headers=headers["owner"]),
@@ -141,8 +147,8 @@ def test_protected_routes_require_identity(client, db_session, access_data, oper
 from app.main import app
 from app.models.task import Task
 
+# #388: "create" çıkarıldı; giriş yapmış herkes proje oluşturabilir (test_project_roles.py).
 MISSING_ROUTE_CASES = [
-    ("create", "post", "/api/v1/projects"),
     ("delete", "delete", "/api/v1/projects/{project_id}"),
     ("add_member", "post", "/api/v1/projects/{project_id}/members"),
     ("remove_member", "delete", "/api/v1/projects/{project_id}/members/{user_id}"),
@@ -166,7 +172,6 @@ def test_remaining_real_route_acceptance(client, db_session, access_data, case, 
     url = path.format(project_id=project.id, user_id=users["owner"].id, task_id=task.id)
     actor = "other_admin" if case == "detail_admin" else "outsider" if case == "detail_member" else "member"
     bodies = {
-        "create": {"name": "Forbidden new project", "start_date": "2026-10-01", "end_date": "2026-12-01"},
         "add_member": {"email": users["outsider"].email},
         "assign": {"assignee_id": users["member"].id, "confirm_over_capacity": False},
     }

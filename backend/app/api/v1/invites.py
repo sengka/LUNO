@@ -5,11 +5,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_project_member, require_admin
+from app.api.deps import get_current_user, require_project_admin
 from app.config import settings
 from app.core.exceptions import AlreadyMemberException, InviteInvalidException
 from app.database import get_db
-from app.models.enums import ACTIVE_TASK_STATUSES, TaskStatus
+from app.models.enums import ACTIVE_TASK_STATUSES, ProjectRole, TaskStatus
 from app.models.project import Project
 from app.models.project_invite import ProjectInvite
 from app.models.project_member import ProjectMember
@@ -69,13 +69,13 @@ def _build_project_response(project: Project, db: Session) -> InviteProjectRespo
 )
 def create_invite(
     project_id: int,
-    current_user: User = Depends(require_admin),
-    _membership: ProjectMember = Depends(get_project_member),
+    current_user: User = Depends(get_current_user),
+    _membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db),
 ):
     """
     Proje için 7 gün geçerli bir davet bağlantısı oluşturur (FR-021).
-    Erişim: YONETICI rolünde ve projenin üyesi olan kullanıcı (sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     """
     now = datetime.now(timezone.utc)
     invite = ProjectInvite(
@@ -107,7 +107,8 @@ def accept_invite(
     db: Session = Depends(get_db),
 ):
     """
-    Giriş yapmış kullanıcıyı davet bağlantısının ait olduğu projeye ekler (FR-021).
+    Giriş yapmış kullanıcıyı davet bağlantısının ait olduğu projeye ekip üyesi olarak ekler
+    (FR-021, #388).
     Bağlantı yoksa veya süresi dolmuşsa 400 INVITE_INVALID,
     kullanıcı zaten üyeyse 409 ALREADY_MEMBER döner.
     """
@@ -130,6 +131,7 @@ def accept_invite(
     db.add(ProjectMember(
         project_id=project.id,
         user_id=current_user.id,
+        project_role=ProjectRole.EKIP_UYESI.value,
         joined_at=datetime.now(timezone.utc),
     ))
     db.commit()

@@ -5,7 +5,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.user import User, SystemRole
+from app.models.user import User
 from app.models.project import Project
 from app.models.task import Task
 from app.models.label import Label
@@ -64,7 +64,7 @@ from app.core.exceptions import (
     AssigneeNotMemberException,
     ForbiddenException,
 )
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_membership, is_project_admin
 from app.core.pagination import MAX_PAGE
 
 router = APIRouter(tags=["Görevler"])
@@ -684,7 +684,7 @@ def update_task(
 ):
     """
     Görev bilgilerini düzenler (US-013, US-032, FR-031, FR-035, FR-036, sözleşme 6.4).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yönetici değilse 403 FORBIDDEN
@@ -704,7 +704,7 @@ def update_task(
     if not member:
         raise ProjectAccessDeniedException()
 
-    if current_user.role != SystemRole.YONETICI.value:
+    if not is_project_admin(member):
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     update_data = task_in.model_dump(exclude_unset=True)
@@ -767,7 +767,7 @@ def delete_task(
 ):
     """
     Görevi siler (US-013, FR-032, sözleşme 6.7).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yönetici değilse 403 FORBIDDEN
@@ -785,7 +785,7 @@ def delete_task(
     if not member:
         raise ProjectAccessDeniedException()
 
-    if current_user.role != SystemRole.YONETICI.value:
+    if not is_project_admin(member):
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     db.delete(task)
@@ -810,7 +810,7 @@ def update_task_assignee(
 ):
     """
     Görevi bir proje üyesine atar veya atamasını kaldırır (US-012, FR-030, sözleşme 6.6).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yönetici değilse 403 FORBIDDEN
@@ -832,7 +832,7 @@ def update_task_assignee(
     if not member:
         raise ProjectAccessDeniedException()
 
-    if current_user.role != SystemRole.YONETICI.value:
+    if not is_project_admin(member):
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     if assignee_in.assignee_id is not None:
@@ -903,7 +903,7 @@ def update_task_status(
 ):
     """
     Görev durumunu değiştirir (US-014, FR-033, FR-034, sözleşme 6.5).
-    Erişim: görevin atandığı kişi veya Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: görevin atandığı kişi veya projenin yöneticisi (sözleşme 1.2, #388).
     - Yetkisi yoksa 403 NOT_TASK_ASSIGNEE
     - Onay bekleyen veya reddedilen görevde 400 TASK_NOT_ACTIVE
     - position verilirse görev hedef sütunda o sıraya taşınır (#188, FR-043); verilmezse
@@ -914,14 +914,8 @@ def update_task_status(
         raise TaskNotFoundException()
 
     is_assignee = task.assignee_id is not None and task.assignee_id == current_user.id
-    is_project_admin = (
-        current_user.role == SystemRole.YONETICI.value
-        and db.query(ProjectMember)
-        .filter(ProjectMember.project_id == task.project_id, ProjectMember.user_id == current_user.id)
-        .first()
-        is not None
-    )
-    if not (is_assignee or is_project_admin):
+    is_admin = is_project_admin(get_membership(db, task.project_id, current_user.id))
+    if not (is_assignee or is_admin):
         raise NotTaskAssigneeException()
 
     if task.status in (TaskStatus.ONAY_BEKLIYOR, TaskStatus.REDDEDILDI):
@@ -958,7 +952,7 @@ def _task_for_admin(task_id: int, current_user: User, db: Session) -> Task:
     if not member:
         raise ProjectAccessDeniedException()
 
-    if current_user.role != SystemRole.YONETICI.value:
+    if not is_project_admin(member):
         raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
     return task
@@ -1015,7 +1009,7 @@ def approve_task(
 ):
     """
     Onay bekleyen görevi onaylar (US-031, FR-027, FR-028, sözleşme 6.8).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yönetici değilse 403 FORBIDDEN
     - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
@@ -1059,7 +1053,7 @@ def reject_task(
 ):
     """
     Onay bekleyen görevi reddeder (US-031, FR-027, FR-029, sözleşme 6.9).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND, proje üyesi değilse 403 PROJECT_ACCESS_DENIED
     - Yönetici değilse 403 FORBIDDEN
     - Görev onay beklemiyorsa 400 TASK_NOT_PENDING
@@ -1096,7 +1090,7 @@ def create_task_dependency(
 ):
     """
     Görevin başka bir görevin bitmesini beklemesini kaydeder (US-047, FR-040, sözleşme 6.12).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev veya bağımlılık görevi yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
     - Görevler farklı projelerdeyse 400 DIFFERENT_PROJECT
@@ -1121,7 +1115,7 @@ def delete_task_dependency(
 ):
     """
     Görevin bağımlılığını kaldırır (US-047, FR-040, sözleşme 6.12).
-    Erişim: Yönetici (YONETICI rolünde ve projenin üyesi, sözleşme 1.2).
+    Erişim: projenin yöneticisi (sözleşme 1.2, #388).
     - Görev yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED, yönetici değilse 403 FORBIDDEN
     - Bağımlılık zaten yoksa sonuç aynıdır: 204 döner.

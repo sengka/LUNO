@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_project_member, require_admin
+from app.api.deps import require_project_admin
 from app.core.exceptions import SprintNotFoundException
 from app.database import get_db
 from app.models.project_member import ProjectMember
@@ -36,8 +36,7 @@ def export_project_report(
     ),
     report_date: date | None = Query(None, alias="date"),
     sprint_id: int | None = Query(None, ge=1),
-    _current_user: User = Depends(require_admin),
-    _membership: ProjectMember = Depends(get_project_member),
+    _membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db),
 ) -> Response:
     """Yalnızca proje üyesi yöneticiler için PDF/XLSX rapor dosyası üretir."""

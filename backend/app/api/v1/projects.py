@@ -10,7 +10,7 @@ from app.models.project import Project
 from app.models.project_invite import ProjectInvite
 from app.models.project_member import ProjectMember
 from app.models.task import Task
-from app.models.enums import ACTIVE_TASK_STATUSES, TaskStatus
+from app.models.enums import ACTIVE_TASK_STATUSES, ProjectRole, TaskStatus
 from app.schemas.project import (
     ProjectCreate,
     ProjectUpdate,
@@ -28,9 +28,10 @@ from app.core.exceptions import (
     UserNotFoundException,
     AlreadyMemberException,
     MemberNotFoundException,
-    CannotRemoveSelfException
+    CannotRemoveSelfException,
+    LastProjectAdminException,
 )
-from app.api.deps import get_current_user, require_admin, get_project_member
+from app.api.deps import get_current_user, get_project_member, require_project_admin
 from app.core.pagination import MAX_PAGE
 
 
@@ -46,13 +47,19 @@ def build_member_response(member: ProjectMember) -> ProjectMemberResponse:
         ),
         email=member.user.email,
         system_role=member.user.role,
+        project_role=member.project_role,
         technical_role=member.technical_role,
         capacity_points=member.capacity_points,
         joined_at=member.joined_at
     )
 
-def build_project_response(project: Project, db: Session) -> ProjectResponse:
-    """Helper to compute progress_percent and member_count for ProjectResponse."""
+def build_project_response(
+    project: Project, db: Session, my_role: Optional[str] = None
+) -> ProjectResponse:
+    """Helper to compute progress_percent and member_count for ProjectResponse.
+
+    my_role: giriş yapan kullanıcının bu projedeki rolü (#388).
+    """
     # Active parent tasks progress percent (FR-061)
     active_tasks = db.query(Task).filter(
         Task.project_id == project.id,
@@ -92,6 +99,7 @@ def build_project_response(project: Project, db: Session) -> ProjectResponse:
         progress_percent=progress_percent,
         member_count=member_count,
         created_by=created_by_summary,
+        my_role=my_role,
         created_at=project.created_at,
         updated_at=project.updated_at
     )
@@ -112,17 +120,17 @@ def list_my_projects(
     Oturum açmış kullanıcının üyesi olduğu projeleri listeler (FR-017).
     """
     query = (
-        db.query(Project)
+        db.query(Project, ProjectMember.project_role)
         .join(ProjectMember, ProjectMember.project_id == Project.id)
         .filter(ProjectMember.user_id == current_user.id)
     )
 
     total = query.count()
     offset = (page - 1) * limit
-    projects = query.order_by(Project.id.asc()).offset(offset).limit(limit).all()
+    rows = query.order_by(Project.id.asc()).offset(offset).limit(limit).all()
 
     return ProjectListResponse(
-        items=[build_project_response(p, db) for p in projects],
+        items=[build_project_response(p, db, my_role=role) for p, role in rows],
         total=total,
         page=page,
         limit=limit
@@ -136,13 +144,13 @@ def list_my_projects(
 )
 def create_project(
     project_in: ProjectCreate,
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Yeni bir proje oluşturur.
-    Yalnızca YONETICI rolüne sahip kullanıcılar oluşturabilir.
-    Oluşturan yönetici otomatik olarak projenin üyesi yapılır (FR-015).
+    Giriş yapmış her kullanıcı oluşturabilir (#388).
+    Oluşturan kişi projeye otomatik olarak YONETICI proje rolüyle eklenir (FR-015).
     Bitiş tarihi başlangıç tarihinden önce olamaz (400 INVALID_DATE_RANGE, FR-016).
     """
     if project_in.end_date < project_in.start_date:
@@ -161,10 +169,11 @@ def create_project(
     db.add(new_project)
     db.flush()  # to obtain new_project.id
 
-    # Oluşturan yönetici otomatik olarak proje üyesi eklenir
+    # Oluşturan kişi projeye yönetici olarak eklenir (#388)
     creator_member = ProjectMember(
         project_id=new_project.id,
         user_id=current_user.id,
+        project_role=ProjectRole.YONETICI.value,
         technical_role=None,
         capacity_points=None,
         joined_at=now
@@ -173,7 +182,7 @@ def create_project(
     db.commit()
     db.refresh(new_project)
 
-    return build_project_response(new_project, db)
+    return build_project_response(new_project, db, my_role=ProjectRole.YONETICI.value)
 
 @router.get(
     "/{project_id}",
@@ -190,7 +199,7 @@ def get_project_detail(
     Belirtilen projenin detayını getirir.
     Kullanıcı projenin üyesi olmalıdır (FR-013).
     """
-    return build_project_response(membership.project, db)
+    return build_project_response(membership.project, db, my_role=membership.project_role)
 
 @router.patch(
     "/{project_id}",
@@ -201,13 +210,12 @@ def get_project_detail(
 def update_project(
     project_id: int,
     project_in: ProjectUpdate,
-    current_user: User = Depends(require_admin),
-    membership: ProjectMember = Depends(get_project_member),
+    membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db)
 ):
     """
     Mevcut bir projenin bilgilerini düzenler.
-    Yalnızca YONETICI rolüne sahip ve projenin üyesi olan kullanıcılar düzenleyebilir (FR-013, FR-018).
+    Yalnızca projenin yöneticileri düzenleyebilir (FR-013, FR-018, #388).
     Bitiş tarihi başlangıç tarihinden önce olamaz (400 INVALID_DATE_RANGE).
     """
     project = membership.project
@@ -231,7 +239,7 @@ def update_project(
     db.commit()
     db.refresh(project)
 
-    return build_project_response(project, db)
+    return build_project_response(project, db, my_role=membership.project_role)
 
 @router.delete(
     "/{project_id}",
@@ -240,13 +248,12 @@ def update_project(
 )
 def delete_project(
     project_id: int,
-    current_user: User = Depends(require_admin),
-    membership: ProjectMember = Depends(get_project_member),
+    membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db)
 ):
     """
     Belirtilen projeyi siler.
-    Yalnızca YONETICI rolüne sahip ve projenin üyesi olan kullanıcılar silebilir (FR-013, FR-019).
+    Yalnızca projenin yöneticileri silebilir (FR-013, FR-019, #388).
     Projeye bağlı görevler ve üyelikler de birlikte silinir (FR-020).
     """
     db.delete(membership.project)
@@ -286,13 +293,13 @@ def list_project_members(
 def add_project_member(
     project_id: int,
     member_in: ProjectMemberAddRequest,
-    current_user: User = Depends(require_admin),
-    _membership: ProjectMember = Depends(get_project_member),
+    _membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db)
 ):
     """
-    E-posta adresi ile projeye yeni ekip üyesi ekler (FR-021).
-    Yalnızca YONETICI rolüne sahip ve projenin üyesi olan kullanıcılar ekleyebilir.
+    E-posta adresi ile projeye yeni üye ekler (FR-021).
+    Yalnızca projenin yöneticileri ekleyebilir (#388).
+    project_role gönderilmezse üye EKIP_UYESI olarak eklenir.
     """
     normalized_email = member_in.email.strip().lower()
     target_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
@@ -311,6 +318,7 @@ def add_project_member(
     new_member = ProjectMember(
         project_id=project_id,
         user_id=target_user.id,
+        project_role=member_in.project_role.value,
         technical_role=member_in.technical_role,
         capacity_points=None,
         joined_at=now
@@ -329,13 +337,13 @@ def add_project_member(
 def remove_project_member(
     project_id: int,
     user_id: int,
-    current_user: User = Depends(require_admin),
-    _membership: ProjectMember = Depends(get_project_member),
+    current_user: User = Depends(get_current_user),
+    _membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db)
 ):
     """
     Belirtilen üyeyi projeden çıkarır (FR-022).
-    Yalnızca YONETICI rolüne sahip ve projenin üyesi olan kullanıcılar çıkarabilir.
+    Yalnızca projenin yöneticileri çıkarabilir (#388).
     Yöneticinin kendisini çıkarması engellenmiştir (400 CANNOT_REMOVE_SELF).
     Çıkarılan üyeye atanmış görevlerin sorumlusu boşaltılır (assignee = null).
     """
@@ -371,20 +379,21 @@ def remove_project_member(
     "/{project_id}/members/{user_id}",
     response_model=ProjectMemberResponse,
     status_code=status.HTTP_200_OK,
-    summary="Üyenin Teknik Rolünü ve Kapasitesini Güncelle (US-025 / US-029 / 5.11)"
+    summary="Üyenin Teknik Rolünü, Kapasitesini ve Proje Rolünü Güncelle (US-025 / US-029 / 5.11)"
 )
 def update_project_member(
     project_id: int,
     user_id: int,
     member_in: ProjectMemberUpdateRequest,
-    current_user: User = Depends(require_admin),
-    _membership: ProjectMember = Depends(get_project_member),
+    _membership: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db)
 ):
     """
-    Proje üyesinin teknik rolünü ve/veya kapasite puanını günceller (FR-023, FR-075).
-    Yalnızca YONETICI rolüne sahip ve projenin üyesi olan kullanıcılar güncelleyebilir.
+    Proje üyesinin teknik rolünü, kapasite puanını ve/veya proje rolünü günceller
+    (FR-023, FR-075, #388).
+    Yalnızca projenin yöneticileri güncelleyebilir.
     capacity_points: null gönderilirse kapasite sınırı kaldırılır (US-044).
+    project_role: projenin son yöneticisi ekip üyesi yapılamaz (400 LAST_PROJECT_ADMIN).
     """
     member = (
         db.query(ProjectMember)
@@ -398,6 +407,25 @@ def update_project_member(
         member.technical_role = member_in.technical_role
     if "capacity_points" in member_in.model_fields_set:
         member.capacity_points = member_in.capacity_points
+    if "project_role" in member_in.model_fields_set:
+        new_role = member_in.project_role.value
+        if (
+            member.project_role == ProjectRole.YONETICI.value
+            and new_role != ProjectRole.YONETICI.value
+        ):
+            admin_count = (
+                db.query(ProjectMember)
+                .filter(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.project_role == ProjectRole.YONETICI.value,
+                )
+                .count()
+            )
+            if admin_count <= 1:
+                raise LastProjectAdminException(
+                    "Projenin son yöneticisi ekip üyesi yapılamaz."
+                )
+        member.project_role = new_role
 
     db.commit()
     db.refresh(member)

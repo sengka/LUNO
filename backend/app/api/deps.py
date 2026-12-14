@@ -7,6 +7,7 @@ from app.database import get_db
 from app.models.user import User, RevokedToken, SystemRole
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.enums import ProjectRole
 from app.core.security import decode_access_token
 from app.core.exceptions import (
     UnauthorizedException,
@@ -83,6 +84,30 @@ def get_project_member(
     )
     if not member:
         raise ProjectAccessDeniedException()
+    return member
+
+def is_project_admin(member: Optional[ProjectMember]) -> bool:
+    """Üyelik kaydı projede yönetici rolündeyse True (#388)."""
+    return member is not None and member.project_role == ProjectRole.YONETICI.value
+
+def get_membership(db: Session, project_id: int, user_id: int) -> Optional[ProjectMember]:
+    """Kullanıcının projedeki üyelik kaydı; üye değilse None."""
+    return (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
+        .first()
+    )
+
+def require_project_admin(
+    member: ProjectMember = Depends(get_project_member),
+) -> ProjectMember:
+    """
+    Kullanıcının ilgili projede yönetici olduğunu doğrular (#388, sözleşme 1.2).
+    Proje yoksa 404 PROJECT_NOT_FOUND, üye değilse 403 PROJECT_ACCESS_DENIED,
+    üye ama proje yöneticisi değilse 403 FORBIDDEN.
+    """
+    if not is_project_admin(member):
+        raise ForbiddenException("Bu işlem için yetkiniz yok.")
     return member
 
 def get_raw_token(

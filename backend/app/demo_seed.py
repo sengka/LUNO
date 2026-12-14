@@ -251,6 +251,7 @@ class _Builder:
         for key in members:
             spec = specs[key]
             self.db.add(ProjectMember(project_id=project.id, user_id=self.u[key].id,
+                                      project_role=spec.role.value,
                                       technical_role=spec.technical_role, capacity_points=spec.capacity))
         self.counts["projects"] += 1
         return project

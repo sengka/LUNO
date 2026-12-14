@@ -9,9 +9,9 @@ toplanır; uç nokta yalnızca bir bağımlılık ekler:
 
 Kontrol sırası:
 1. Giriş yapılmış mı?                               → 401 UNAUTHORIZED
-2. Yönetici gerekiyorsa sistem rolü YONETICI mi?    → 403 FORBIDDEN
-3. Görev / proje var mı?                            → 404 TASK_NOT_FOUND / PROJECT_NOT_FOUND
-4. Kullanıcı projenin üyesi mi? (1.2)               → 403 PROJECT_ACCESS_DENIED
+2. Görev / proje var mı?                            → 404 TASK_NOT_FOUND / PROJECT_NOT_FOUND
+3. Kullanıcı projenin üyesi mi? (1.2)               → 403 PROJECT_ACCESS_DENIED
+4. Yönetici gerekiyorsa projede YONETICI mi? (#388) → 403 FORBIDDEN
 5. Uç noktaya özel ön kontrol (varsa; ör. 13.6'da en az 5 yorum → 400 NOT_ENOUGH_COMMENTS)
 6. Dakikada 10 istek sınırı aşıldı mı?              → 429 RATE_LIMITED
 
@@ -25,15 +25,15 @@ from typing import Callable, Optional
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, require_admin
+from app.api.deps import get_current_user, get_membership, is_project_admin
 from app.core.exceptions import (
+    ForbiddenException,
     ProjectAccessDeniedException,
     ProjectNotFoundException,
     TaskNotFoundException,
 )
 from app.database import get_db
 from app.models.project import Project
-from app.models.project_member import ProjectMember
 from app.models.task import Task
 from app.models.user import User
 from app.services.llm import RateLimiter, get_llm_rate_limiter
@@ -51,14 +51,13 @@ class AIProjectContext:
     project: Project
 
 
-def _ensure_member(db: Session, project_id: int, user_id: int) -> None:
-    is_member = (
-        db.query(ProjectMember)
-        .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_id)
-        .first()
-    )
-    if not is_member:
+def _ensure_member(db: Session, project_id: int, user_id: int, admin_only: bool = False) -> None:
+    """Üye değilse 403 PROJECT_ACCESS_DENIED; admin_only ise proje yöneticisi değilse 403 FORBIDDEN."""
+    member = get_membership(db, project_id, user_id)
+    if member is None:
         raise ProjectAccessDeniedException()
+    if admin_only and not is_project_admin(member):
+        raise ForbiddenException("Bu işlem için yetkiniz yok.")
 
 
 TaskPrecheck = Callable[[Session, Task], None]
@@ -70,18 +69,16 @@ def ai_task_access(admin_only: bool, precheck: Optional[TaskPrecheck] = None) ->
     precheck: Modele gitmeden önce çalışan, uç noktaya özel kontrol. Hata yükseltirse istek
     sınırından düşülmez.
     """
-    role_check = require_admin if admin_only else get_current_user
-
     def dependency(
         task_id: int,
-        current_user: User = Depends(role_check),
+        current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
         limiter: RateLimiter = Depends(get_llm_rate_limiter),
     ) -> AITaskContext:
         task = db.query(Task).filter(Task.id == task_id).first()
         if not task:
             raise TaskNotFoundException()
-        _ensure_member(db, task.project_id, current_user.id)
+        _ensure_member(db, task.project_id, current_user.id, admin_only)
         if precheck is not None:
             precheck(db, task)
         limiter.check(current_user.id)
@@ -97,18 +94,16 @@ def ai_project_access(admin_only: bool, check_rate_limit: bool = True) -> Callab
     doğrulamadan önce çalıştırır; sınır burada sayılırsa 422 alan istekler de hak yer. Bu uç noktalar
     sınırı, gövdeyi de alan kendi bağımlılıklarında count_ai_request ile sayar (ör. 13.2).
     """
-    role_check = require_admin if admin_only else get_current_user
-
     def dependency(
         project_id: int,
-        current_user: User = Depends(role_check),
+        current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
         limiter: RateLimiter = Depends(get_llm_rate_limiter),
     ) -> AIProjectContext:
         project = db.query(Project).filter(Project.id == project_id).first()
         if not project:
             raise ProjectNotFoundException()
-        _ensure_member(db, project.id, current_user.id)
+        _ensure_member(db, project.id, current_user.id, admin_only)
         if check_rate_limit:
             limiter.check(current_user.id)
         return AIProjectContext(user=current_user, project=project)
