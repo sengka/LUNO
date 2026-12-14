@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     LLM_RATE_LIMIT_PER_MINUTE: int = 10
     LLM_MAX_INPUT_CHARS: int = 12000  # #288: modele giden kullanıcı verisinin en fazla uzunluğu (karakter)
     LLM_MAX_OUTPUT_TOKENS: int = 2048  # #288: modelin üretebileceği en fazla token
+    # Sprint raporu (sözleşme 11.5) diğer AI özelliklerinden uzun metin yazar; kendi sınırları vardır.
+    SPRINT_REPORT_LLM_MAX_OUTPUT_TOKENS: int = 4096
+    SPRINT_REPORT_LLM_TIMEOUT_SECONDS: float = 30.0
 
     # E-posta (US-027; ileride US-036, US-038). "console": gönderilmez, terminale yazılır
     # (geliştirme, testler). "brevo": Brevo HTTP API'si (canlı ortam). Anahtar yalnızca backend'de.
