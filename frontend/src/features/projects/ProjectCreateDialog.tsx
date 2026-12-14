@@ -65,7 +65,8 @@ export function ProjectCreateDialog({ trigger }: { trigger: ReactNode }) {
   const create = useMutation({
     mutationFn: projectsApi.create,
     onSuccess: (project) => {
-      void queryClient.invalidateQueries({ queryKey: ['projects', 'list'] })
+      // Liste ve menüdeki proje adları birlikte yenilenir
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
       toast.success(`"${project.name}" projesi oluşturuldu.`)
       setOpen(false)
     },

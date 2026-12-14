@@ -39,7 +39,7 @@ export function TaskCard({ task, dragging = false }: { task: Task; dragging?: bo
       onClick={(event) => dragging && event.preventDefault()}
       draggable={false}
       className={cn(
-        'grid gap-3 rounded-xl border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
+        'grid gap-3 rounded-2xl bg-card shadow-sm p-4 text-left shadow-xs transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
         dragging && 'rotate-1 cursor-grabbing border-primary shadow-lg',
       )}
     >

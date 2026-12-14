@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Logo } from '@/components/Logo'
+import happyMascot from '@/assets/chatbot/luno-mutlu.png'
 import { LoginForm } from './LoginForm'
 import { RegisterForm } from './RegisterForm'
 
@@ -60,25 +61,38 @@ export function AuthPage() {
 
 function BrandPanel() {
   return (
-    <aside className="relative hidden overflow-hidden bg-secondary p-12 lg:flex lg:flex-col">
-      {/* Wireframe'deki dekoratif şekiller */}
-      <div className="absolute -top-24 right-[-6rem] size-96 rounded-full border-[3.5rem] border-primary/10" />
-      <div className="absolute bottom-48 right-24 size-24 rounded-full bg-primary/20" />
-      <div className="absolute -bottom-24 -left-16 h-80 w-[28rem] rounded-full bg-primary/25" />
-      <div className="absolute -bottom-10 left-24 h-96 w-52 rotate-[30deg] rounded-full bg-primary/40" />
+    <aside className="relative hidden overflow-hidden bg-sidebar p-12 text-white lg:flex lg:flex-col">
+      {/* Gece gökyüzü: küçük yıldızlar */}
+      <svg className="pointer-events-none absolute inset-0 size-full opacity-60" aria-hidden="true">
+        <circle cx="82%" cy="9%" r="2" fill="#fff" />
+        <circle cx="68%" cy="21%" r="1.4" fill="#fff" />
+        <circle cx="90%" cy="33%" r="1.6" fill="#D3B8F7" />
+        <circle cx="58%" cy="6%" r="1.2" fill="#fff" />
+        <circle cx="76%" cy="52%" r="1.3" fill="#fff" />
+        <circle cx="48%" cy="30%" r="1" fill="#fff" />
+        <circle cx="93%" cy="70%" r="1.5" fill="#fff" />
+        <circle cx="40%" cy="86%" r="1.2" fill="#D3B8F7" />
+      </svg>
 
-      <Logo className="relative" />
+      <Logo className="relative" tone="light" />
 
       <div className="relative my-auto max-w-md">
-        <h1 className="text-5xl leading-tight font-bold text-brand">
+        <h1 className="text-5xl leading-tight font-bold text-white">
           Projelerini baştan sona tek yerde yönet
         </h1>
-        <p className="mt-6 text-lg text-muted-foreground">
+        <p className="mt-6 text-lg text-sidebar-foreground">
           Planlarını netleştir, ekibinle birlikte ilerle. Her adımda, her projede LUNO yanında.
+        </p>
+        <p className="mt-6 flex flex-wrap gap-2 text-sm font-bold text-[#D3B8F7]">
+          <span>Launch</span><span aria-hidden="true">·</span><span>Unite</span><span aria-hidden="true">·</span>
+          <span>Navigate</span><span aria-hidden="true">·</span><span>Organize</span>
         </p>
       </div>
 
-      <p className="relative text-sm font-medium text-brand">Daha düzenli projeler. Daha güçlü ekipler.</p>
+      <div className="relative flex items-end justify-between gap-4">
+        <p className="text-sm font-semibold text-sidebar-foreground">Daha düzenli projeler. Daha güçlü ekipler.</p>
+        <img src={happyMascot} alt="" className="size-36 object-contain" />
+      </div>
     </aside>
   )
 }

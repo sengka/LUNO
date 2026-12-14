@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
+  BellIcon,
   ChevronDownIcon,
-  FolderIcon,
+  ChevronRightIcon,
   LayoutGridIcon,
   LogOutIcon,
   MenuIcon,
   MoonIcon,
+  PlusIcon,
   SunIcon,
   UserIcon,
   UsersIcon,
-  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,63 +30,195 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { authApi } from '@/features/auth/api'
 import { useAuth } from '@/features/auth/auth-context'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
+import { notificationKeys, notificationsApi } from '@/features/notifications/api'
+import { ProjectCreateDialog } from '@/features/projects/ProjectCreateDialog'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 import { ProjectChatbot } from '@/features/ai/ProjectChatbot'
 import { applyTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { ROLE_LABELS, type User } from '@/types/api'
+import type { User } from '@/types/api'
 
-interface NavItem {
-  to: string
-  label: string
-  icon: LucideIcon
-  adminOnly?: boolean
+const linkClass = (isActive: boolean) =>
+  cn(
+    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
+    isActive
+      ? 'bg-sidebar-accent text-sidebar-accent-foreground'
+      : 'text-sidebar-foreground hover:bg-white/5 hover:text-white',
+  )
+
+function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between px-3 pt-2 pb-1">
+      <span className="text-[11px] font-extrabold tracking-[0.12em] text-sidebar-muted">{children}</span>
+      {action}
+    </div>
+  )
 }
 
-// Mockup: docs/tasarim/02-dashboard.png. Raporlar menüsü kendi sprintinde eklenecek.
-const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Kontrol Paneli', icon: LayoutGridIcon },
-  { to: '/projeler', label: 'Projeler', icon: FolderIcon },
-  // US-004: Ekip üyesi bu sayfayı menüde görmez
-  {
-    to: '/kullanicilar',
-    label: 'Kullanıcılar',
-    icon: UsersIcon,
-    adminOnly: true,
-  },
-]
+// Açık projenin görünümleri. İş yükü, Yapay zekâ ve Raporlar yalnızca proje yöneticisine (#388).
+function ProjectSubNav({ projectId, onNavigate }: { projectId: number; onNavigate?: () => void }) {
+  const isProjectAdmin = useIsProjectAdmin(projectId)
+  const base = `/projeler/${projectId}`
+  const views: [string, string][] = [
+    ['/genel-bakis', 'Genel bakış'],
+    ['', 'Kanban'],
+    ['/takvim', 'Takvim'],
+    ['/gantt', 'Gantt'],
+    ['/sprintler', 'Sprintler'],
+    ['/oneriler', 'Öneriler'],
+    ...(isProjectAdmin
+      ? ([
+          ['/is-yuku', 'İş yükü'],
+          ['/yapay-zeka', 'Yapay zekâ'],
+          ['/raporlar', 'Raporlar'],
+        ] as [string, string][])
+      : []),
+    ['/ekip', 'Ekip'],
+  ]
+  return (
+    <div className="mb-1 ml-[17px] grid border-l border-sidebar-border pl-3">
+      {views.map(([path, label]) => (
+        <NavLink
+          key={path}
+          to={base + path}
+          end
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn(
+              'rounded-md px-2.5 py-1.5 text-[13px] font-semibold transition-colors',
+              isActive ? 'bg-sidebar-accent text-white' : 'text-sidebar-foreground hover:bg-white/5 hover:text-white',
+            )
+          }
+        >
+          {label}
+        </NavLink>
+      ))}
+    </div>
+  )
+}
+
+const PROJECT_DOTS = ['#8C7CF0', '#F2A7C9', '#7FC8F8', '#F5B83D', '#3DDC97']
+const SIDEBAR_PROJECT_LIMIT = 8
 
 function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: boolean; onNavigate?: () => void }) {
-  return (
-    <div className="flex h-full flex-col gap-8 p-4">
-      <Logo className="px-2 pt-2" />
+  const projectMatch = useMatch('/projeler/:projectId/*')
+  const routeProjectId = Number(projectMatch?.params.projectId)
+  const activeProjectId = Number.isSafeInteger(routeProjectId) && routeProjectId > 0 ? routeProjectId : null
 
-      <nav className="grid gap-1" aria-label="Ana menü">
-        {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive ? 'bg-secondary text-brand' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              )
+  // Bildirim zili ve proje asistanıyla aynı sorgular: ek istek atılmaz
+  const projects = useQuery({
+    queryKey: ['projects', 'names'],
+    queryFn: notificationsApi.projectNames,
+    staleTime: 5 * 60 * 1000,
+  })
+  const notifications = useQuery({
+    queryKey: notificationKeys.preview,
+    queryFn: () => notificationsApi.list({ limit: 5 }),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  })
+  const unread = notifications.data?.unread_count ?? 0
+  const projectList = projects.data?.items ?? []
+
+  return (
+    <div className="flex h-full flex-col gap-5 overflow-y-auto bg-sidebar p-4 text-sidebar-foreground">
+      <Logo className="px-2 pt-2" tone="light" />
+
+      <nav className="grid gap-5" aria-label="Ana menü">
+        <div className="grid gap-1">
+          <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => linkClass(isActive)}>
+            <LayoutGridIcon className="size-5" />
+            Kontrol Paneli
+          </NavLink>
+          <NavLink to="/bildirimler" onClick={onNavigate} className={({ isActive }) => linkClass(isActive)}>
+            <BellIcon className="size-5" />
+            <span className="flex-1">Bildirimler</span>
+            {unread > 0 && (
+              <span
+                className="min-w-5 rounded-full bg-[#FF8E98] px-1.5 text-center text-[11px] font-extrabold text-[#3D0A0C]"
+                aria-label={`${unread} okunmamış bildirim`}
+              >
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </NavLink>
+        </div>
+
+        <div className="grid gap-0.5">
+          <SectionTitle
+            action={
+              <NavLink to="/projeler" end onClick={onNavigate} className="text-xs font-bold text-[#D3B8F7] hover:text-white">
+                Tümü
+              </NavLink>
             }
           >
-            <Icon className="size-5" />
-            {label}
-          </NavLink>
-        ))}
+            PROJELERİM
+          </SectionTitle>
+          {projectList.slice(0, SIDEBAR_PROJECT_LIMIT).map((project, index) => {
+            const open = project.id === activeProjectId
+            return (
+              <div key={project.id} className="grid">
+                <NavLink
+                  to={`/projeler/${project.id}`}
+                  onClick={onNavigate}
+                  aria-expanded={open}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-white/5',
+                  )}
+                >
+                  <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: PROJECT_DOTS[index % PROJECT_DOTS.length] }} />
+                  <span className="flex-1 truncate">{project.name}</span>
+                  <ChevronRightIcon className={cn('size-4 text-sidebar-muted transition-transform', open && 'rotate-90')} />
+                </NavLink>
+                {open && <ProjectSubNav projectId={project.id} onNavigate={onNavigate} />}
+              </div>
+            )
+          })}
+          {projects.isSuccess && projectList.length === 0 && (
+            <p className="px-3 py-1 text-xs text-sidebar-muted">Henüz bir projen yok.</p>
+          )}
+          {/* #388: herkes proje oluşturabilir */}
+          <ProjectCreateDialog
+            trigger={
+              <button
+                type="button"
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-bold text-sidebar-muted transition-colors hover:bg-white/5 hover:text-white"
+              >
+                <PlusIcon className="size-4" />
+                Yeni proje
+              </button>
+            }
+          />
+        </div>
+
+        {/* Sistem rolü yalnızca Kullanıcılar sayfası için (US-004) */}
+        {isAdmin && (
+          <div className="grid gap-1">
+            <SectionTitle>YÖNETİM</SectionTitle>
+            <NavLink to="/kullanicilar" onClick={onNavigate} className={({ isActive }) => linkClass(isActive)}>
+              <UsersIcon className="size-5" />
+              Kullanıcılar
+            </NavLink>
+          </div>
+        )}
       </nav>
 
-      <div className="mt-auto flex items-center gap-3 rounded-xl border bg-card p-3">
+      <NavLink
+        to="/profil"
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          cn(
+            'mt-auto flex items-center gap-3 rounded-xl p-3 transition-colors',
+            isActive ? 'bg-sidebar-accent' : 'bg-white/5 hover:bg-white/10',
+          )
+        }
+      >
         <UserAvatar user={user} />
         <div className="grid min-w-0">
-          <span className="truncate text-sm font-semibold">{user.full_name}</span>
-          <span className="truncate text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</span>
+          <span className="truncate text-sm font-bold text-white">{user.full_name}</span>
+          <span className="truncate text-xs text-sidebar-muted">{user.email}</span>
         </div>
-      </div>
+      </NavLink>
     </div>
   )
 }
@@ -131,7 +264,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-svh lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r bg-background lg:block">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 bg-sidebar lg:block">
         <SidebarContent user={user} isAdmin={isAdmin} />
       </aside>
 
@@ -143,7 +276,7 @@ export function AppLayout() {
               <MenuIcon />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 p-0">
+          <SheetContent side="left" className="w-72 border-none bg-sidebar p-0">
             <SheetTitle className="sr-only">Menü</SheetTitle>
             <SheetDescription className="sr-only">Sayfalar arasında gezin</SheetDescription>
             <SidebarContent user={user} isAdmin={isAdmin} onNavigate={() => setMobileMenuOpen(false)} />
@@ -168,7 +301,6 @@ export function AppLayout() {
               <DropdownMenuLabel className="grid gap-0.5">
                 <span className="truncate">{user.full_name}</span>
                 <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
-                <span className="text-xs font-normal text-muted-foreground">{ROLE_LABELS[user.role]}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => navigate('/profil')}>

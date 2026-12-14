@@ -56,7 +56,7 @@ export function TaskSearch({ projectId }: { projectId: number }) {
   const clear = () => { setSearch(''); setDebounced(''); setSelection({ filters: emptyFilters, page: 1 }) }
   const selectClass = 'mt-1 w-full rounded-md border bg-background p-2 text-sm'
   return <div className="grid gap-5">
-    <section aria-labelledby="task-search-title" className="grid gap-4 rounded-xl border bg-card p-4">
+    <section aria-labelledby="task-search-title" className="grid gap-4 rounded-2xl bg-card shadow-sm p-4">
       <h3 id="task-search-title" className="font-semibold text-brand">Görev arama ve filtreleme</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-sm">Görev adı<Input className="mt-1" type="search" value={search} placeholder="Görev adında ara…" onChange={event => setSearch(event.target.value)} /></label>

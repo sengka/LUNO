@@ -181,7 +181,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
                 onClick={() => setSelectedId(sprint.id)}
                 aria-pressed={selected?.id === sprint.id}
                 className={cn(
-                  'grid gap-2 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
+                  'grid gap-2 rounded-2xl bg-card shadow-sm p-4 text-left transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
                   selected?.id === sprint.id && 'border-primary bg-secondary/40',
                 )}
               >
@@ -211,7 +211,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
             </span>
           </h3>
 
-          <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="overflow-hidden rounded-2xl bg-card shadow-sm">
             {isProjectAdmin && checkedTasks.length > 0 && (
               <div className="flex items-center justify-between bg-secondary/60 px-4 py-3 text-sm font-medium text-secondary-foreground">
                 <span>{checkedTasks.length} görev seçildi</span>
@@ -341,7 +341,7 @@ function SelectedSprintCard({ sprint, tasks, loading, canEdit, removingId, onRem
   const progress = sprint.total_points === 0 ? 0 : Math.min(100, sprint.progress_percent)
 
   return (
-    <section aria-label={`${sprint.name} özeti`} className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6">
+    <section aria-label={`${sprint.name} özeti`} className="grid gap-5 rounded-2xl bg-card shadow-sm p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
           <h3 className="flex items-center gap-2 text-xl font-semibold text-brand">

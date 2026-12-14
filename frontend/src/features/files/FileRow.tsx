@@ -29,7 +29,7 @@ export function FileRow({ file, onDeleted }: { file: ProjectFile; onDeleted: () 
   }
 
   return (
-    <li className="flex items-center gap-3 rounded-xl border bg-card p-3">
+    <li className="flex items-center gap-3 rounded-2xl bg-card shadow-sm p-3">
       <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', kind.className)}>
         <kind.icon className="size-5" />
       </span>

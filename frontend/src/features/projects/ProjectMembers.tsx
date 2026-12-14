@@ -136,7 +136,7 @@ export function ProjectMembers({ projectId }: Props) {
   return (
     <section
       aria-labelledby="project-members-title"
-      className="grid gap-6 rounded-xl border bg-card p-5 sm:p-6"
+      className="grid gap-6 rounded-2xl bg-card shadow-sm p-5 sm:p-6"
     >
       <div>
         <h2

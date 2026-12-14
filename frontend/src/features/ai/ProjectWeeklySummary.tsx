@@ -43,7 +43,7 @@ export function ProjectWeeklySummary({ projectId }: { projectId: number }) {
       {summary.isSuccess && (
         <>
           <AiNotice />
-          <article className="grid gap-3 rounded-xl border bg-card p-5">
+          <article className="grid gap-3 rounded-2xl bg-card shadow-sm p-5">
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div className="grid gap-0.5">
                 <h3 className="font-semibold text-brand">Haftalık proje özeti</h3>

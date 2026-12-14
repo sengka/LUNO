@@ -38,7 +38,7 @@ export function ProjectInvitePanel({ projectId }: { projectId: number }) {
   return (
     <section
       aria-labelledby="project-invite-title"
-      className="grid gap-4 rounded-xl border bg-card p-5 sm:p-6"
+      className="grid gap-4 rounded-2xl bg-card shadow-sm p-5 sm:p-6"
     >
       <div>
         <h2 id="project-invite-title" className="text-lg font-semibold">
