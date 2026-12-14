@@ -14,11 +14,11 @@ Yerel veritabanına örnek hesap ve proje eklemek için README'deki `python -m a
 
 ## 2. Proje bulma veya oluşturma
 
-**Projeler** sayfasında üyesi olduğunuz projeleri görürsünüz. Bir proje kartına tıklayarak detayına gidin. Yöneticiyseniz **Yeni proje** ile proje oluşturabilir; ekip üyesiyseniz yalnızca size açılmış projelere erişebilirsiniz.
+**Projeler** sayfasında üyesi olduğunuz projeleri görürsünüz. Bir proje kartına tıklayarak detayına gidin. **Yeni proje** ile siz de proje oluşturabilirsiniz; oluşturduğunuz projenin yöneticisi olursunuz. Rolünüz projeye göre değişir: kendi projenizde yönetici, eklendiğiniz başka bir projede ekip üyesi olabilirsiniz. Projedeki rolünüzü **Proje üyeleri** tablosundaki **Proje rolü** sütununda görebilirsiniz.
 
 ![Proje listesi ve yeni proje düğmesi](test/kanitlar/us-007/sena-proje-listesi.png)
 
-Proje içinde **Kanban**, **Takvim**, **Gantt** ve **Sprintler** sekmeleri bulunur. Yönetici proje ayarlarını değiştirebilir. Proje ve görevler üzerinde yapabileceğiniz işlemler rolünüze ve erişim izinlerinize bağlıdır.
+Proje içinde **Kanban**, **Takvim**, **Gantt** ve **Sprintler** sekmeleri bulunur. Projenin yöneticisi proje ayarlarını değiştirebilir. Proje ve görevler üzerinde yapabileceğiniz işlemler rolünüze ve erişim izinlerinize bağlıdır.
 
 ## 3. Görev oluşturma ve ilerletme
 
@@ -34,7 +34,7 @@ Görev ayrıntılarında yorum ekleyebilir, izin verilen dosyaları yükleyebili
 ## 4. Takvim, raporlar ve bildirimler
 
 - Proje içindeki **Takvim** ve **Gantt** sekmeleri görev tarihlerini farklı biçimlerde gösterir.
-- Yöneticiyseniz proje detayındaki **Proje raporları** bağlantısından ilerleme raporlarını görüntüleyebilirsiniz.
+- Projenin yöneticisiyseniz proje detayındaki **Proje raporları** bağlantısından ilerleme raporlarını görüntüleyebilirsiniz.
 - Üst menüdeki zil simgesi bildirimleri açar. Kontrol Paneli'ndeki **Bugün ne yapmalıyım?** alanı size atanmış ve teslimi yaklaşan ya da geçmiş görevleri öne çıkarır.
 
 Bir görünüm boşsa, seçili projede veya kullanıcı hesabında o görünüm için gösterilecek kayıt olmayabilir. Bir hata mesajı görürseniz önce **Tekrar dene** düğmesini kullanın; sürerse proje yöneticisine ekran görüntüsüyle bildirin.
