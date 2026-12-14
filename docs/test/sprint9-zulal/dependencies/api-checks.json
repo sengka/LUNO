@@ -1,0 +1,20 @@
+{
+  "after_browser_removal": [
+    5
+  ],
+  "gantt_task_ids": [
+    1,
+    5,
+    2,
+    3
+  ],
+  "undated_dependency_preserved": [
+    2,
+    4
+  ],
+  "duplicate_add": 201,
+  "missing_remove": 204,
+  "self_dependency": 400,
+  "user_2_mutation": 403,
+  "user_3_mutation": 403
+}

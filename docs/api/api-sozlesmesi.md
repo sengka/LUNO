@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.1 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v1.9 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -10,6 +10,14 @@
 |---|---|---|
 | v1.0 | 5 Ekim 2026 | İlk sürüm |
 | v1.1 | 9 Ekim 2026 | Liste uç noktalarında arama parametresi `q` → `search`, sayfa boyutu `size` → `limit` (varsayılan 10). PR #88 ile uyum için |
+| v1.2 | 24 Kasım 2026 | Bölüm 13 (LLM) sprint etiketleri yeni plana göre güncellendi: 13.2, 13.3, 13.5, 13.6 → Sprint 7; 13.4 basit hali Sprint 6, tam hali Sprint 8; 13.7 → Sprint 8–9. Uç nokta, alan veya hata kodu değişmedi (#304) |
+| v1.3 | 26 Kasım 2026 | 13.3 Alt görev önerisi: görev zaten bir alt görevse 400 `NESTED_SUBTASK_NOT_ALLOWED` (6.10'daki kural); mevcut alt görevler tekrar önerilmez (#303) |
+| v1.4 | 27 Kasım 2026 | 12.1 Gecikme risk seviyesi kuralı ve eşikleri yazıldı (kalan gün/durum tablosu, yükseltme etkenleri, risk olmayan durumlar); 12.2 `level` varsayılanı `DUSUK`, sıralama ve hata kodları netleşti; 6.6'da kapasite tanımsız durumu açıklandı (#277, #280, #286) |
+| v1.5 | 2 Aralık 2026 | Sözleşme kodla birebir hizalandı (#377): 1.5'e `409 CONFLICT`, 1.7 Uygulama durumu tablosu; **Task** nesnesine `position`; 6.1 filtre kuralları ve sıralama; 6.5 `position`; 6.8 – 6.9 istek alanları, bildirim ve hata kodları; 6.10 öncelik; 6.12 hata kodları ve yineleme davranışı; 7.1 sütun sırası; 8.1 `503 STORAGE_UNAVAILABLE`; 9.2 `404 NOTIFICATION_NOT_FOUND`; 11.2 – 11.3 `404 SPRINT_NOT_FOUND` (#340, #343, #346, #355, #363, #188) |
+| v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
+| v1.7 | 3 Aralık 2026 | 13.7 Proje chatbotu: mesaj 1–1000 karakter, geçmişten son 10 mesaj; `proposed_action` yalnızca `CREATE_TASK` ve yalnızca Yöneticiye, `endpoint` backend'de yazılır, teslim tarihi metindeki ifadeden backend'de çözülür; hata tablosu eklendi (#369) |
+| v1.8 | 3 Aralık 2026 | Uygulama durumu güncellendi, uç nokta ve alan değişikliği yok: 3.5 – 3.8 (#384) ve 13.7 (#390) yazıldığı için "Henüz yazılmadı" notları ve 1.7'deki satırları kaldırıldı; 1.7'de yalnızca 9.4 bildirim tercihleri kaldı |
+| v1.9 | 4 Aralık 2026 | US-030 açıldı: ekip üyesi 6.2 ile görev önerebilir (`ONAY_BEKLIYOR`, `assignee_id` yok sayılır, yöneticilere `TASK_PENDING_APPROVAL`); 1.7'deki "henüz açılmadı" notu kaldırıldı. Uç nokta ve alan değişikliği yok |
 
 ## İçindekiler
 
@@ -132,10 +140,15 @@ Alan doğrulama hatası (422):
 | 403 | `FORBIDDEN` | Bu işlem için yetkiniz yok. (FR-012) |
 | 403 | `PROJECT_ACCESS_DENIED` | Bu projeye erişim yetkiniz yok. (FR-013) |
 | 404 | `NOT_FOUND` | Aradığınız kayıt bulunamadı. |
+| 409 | `CONFLICT` | Bu işlem başka bir işlemle çakıştı. Lütfen sayfayı yenileyip tekrar deneyin. |
 | 422 | `VALIDATION_ERROR` | Lütfen hatalı alanları düzeltin. |
 | 500 | `INTERNAL_ERROR` | Beklenmeyen bir hata oluştu. |
 
-Modüle özel kodlar ilgili uç noktada yazılıdır.
+`CONFLICT`, uç noktanın kendi kodunu (`EMAIL_ALREADY_EXISTS`, `LABEL_EXISTS`, `ALREADY_MEMBER`) döndüremediği eşzamanlı istekler için yedektir. Modüle özel kodlar ilgili uç noktada yazılıdır.
+
+### 1.7 Uygulama durumu
+
+Sözleşmedeki API uç noktaları uygulanmıştır.
 
 ### 1.6 Listeleme ve sayfalama
 
@@ -218,6 +231,7 @@ Uç noktalar aşağıdaki nesneleri döndürür. "Yanıt: **Task**" gibi ifadele
   "assignee": { "id": 7, "full_name": "Ayşe Yılmaz", "avatar_url": null },
   "created_by": { "id": 1, "full_name": "Sena Gül Kara", "avatar_url": null },
   "sprint_id": 2,
+  "position": 0,
   "labels": [ { "id": 1, "name": "frontend", "color": "#3A4CA0" } ],
   "subtask_count": 3,
   "subtask_done_count": 1,
@@ -232,7 +246,8 @@ Uç noktalar aşağıdaki nesneleri döndürür. "Yanıt: **Task**" gibi ifadele
 
 - `parent_id`: Alt görevse ana görevin `id`'si, değilse `null` (FR-038).
 - `risk_level`: Görev `DONE` ise `null` (FR-072). Kurallar bölüm 12.1'de.
-- `depends_on`: Bu görevin bağlı olduğu görevlerin `id` listesi (FR-040).
+- `depends_on`: Bu görevin bağlı olduğu görevlerin `id` listesi (FR-040). Bağımlılık yoksa boş liste.
+- `position`: Kanban sütunu içindeki sıra, 0'dan başlar (FR-042). Aynı projede, aynı durumda ve aynı ana göreve bağlı görevler arasında tekildir; sıra 6.5 ile değiştirilir.
 
 ### Label
 
@@ -330,7 +345,7 @@ Yorum ya göreve (`task_id`) ya da dosyaya (`file_id`) bağlıdır (FR-050).
 |---|---|
 | `full_name` | Zorunlu, 2–100 karakter |
 | `email` | Zorunlu, geçerli e-posta |
-| `password` | Zorunlu, en az 8 karakter |
+| `password` | Zorunlu, en az 8 karakter, en fazla 72 bayt (UTF-8) |
 
 **Yanıt · 201:** **User** (rol her zaman `EKIP_UYESI`, FR-010). Frontend "Kayıt başarılı" mesajı gösterip giriş sayfasına yönlendirir (FR-002).
 
@@ -560,17 +575,25 @@ Onay penceresi frontend'de gösterilir. Çıkarılan üyeye atanmış görevleri
 
 | Parametre | Açıklama |
 |---|---|
-| `search` | Görev adında arama |
+| `search` | Görev adında kısmi arama. Büyük/küçük harf duyarsız (Türkçe harfler dâhil); `%` ve `_` joker değil düz metin sayılır |
 | `assignee_id` | Atanan kişi |
 | `status` | Durum (virgülle birden fazla: `TODO,IN_PROGRESS`) |
-| `priority` | Öncelik |
+| `priority` | Öncelik (virgülle birden fazla: `ORTA,YUKSEK`) |
 | `label_id` | Etiket |
 | `sprint_id` | Sprint |
 | `parent_id` | Alt görevleri getirmek için ana görev `id`'si. Gönderilmezse sadece ana görevler döner |
 | `include_pending` | `true` ise `ONAY_BEKLIYOR` ve `REDDEDILDI` görevler de döner (varsayılan `false`) |
 | `page`, `limit` | Sayfalama |
 
+Filtreler birlikte verildiğinde hepsi birden sağlanır (VE). `status` açıkça verilmişse o filtre geçerlidir: "Onay bekliyor" listesi için `include_pending` göndermek gerekmez.
+
+**Sıralama:** `parent_id` verilmişse alt görevler önceliğe göre yüksekten düşüğe, önceliği olmayan en sonda (US-046); eşit öncelikte eklenme sırasıyla. `parent_id` verilmemişse ana görevler en yeniden eskiye döner.
+
 **Yanıt · 200:** Sayfalı **Task** listesi
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 422 | `VALIDATION_ERROR` | Geçersiz `status` veya `priority` değeri (`fields` hangi parametre olduğunu söyler) |
 
 ### 6.2 Görev oluştur
 `POST /projects/{project_id}/tasks` · Proje üyesi · US-011, US-030, US-032, US-033 · FR-024 – FR-026, FR-035 – FR-038 · Sprint 4
@@ -620,7 +643,7 @@ Onay penceresi frontend'de gösterilir. Çıkarılan üyeye atanmış görevleri
 ### 6.4 Görevi düzenle
 `PATCH /tasks/{task_id}` · Yönetici · US-013, US-032, US-033, US-046 · FR-031, FR-035 – FR-037, FR-039 · Sprint 4
 
-**İstek:** `title`, `description`, `start_date`, `due_date`, `priority`, `story_points`, `label_ids`, `sprint_id` alanlarından gönderilenler güncellenir. Atama için 6.6, durum için 6.5 kullanılır.
+**İstek:** `title`, `description`, `start_date`, `due_date`, `priority`, `story_points`, `label_ids`, `sprint_id` alanlarından gönderilenler güncellenir. Atama için 6.6, durum için 6.5 kullanılır. `priority: null` veya `story_points: null` gönderilirse ilgili alan temizlenir; gönderilmeyen alanlar değişmez.
 
 **Yanıt · 200:** **Task** · Hatalar: 6.2 ile aynı, ek olarak 403 `FORBIDDEN`, 404 `TASK_NOT_FOUND`
 
@@ -629,7 +652,14 @@ Onay penceresi frontend'de gösterilir. Çıkarılan üyeye atanmış görevleri
 
 Kanban'da sürükle-bırak da bu uç noktayı kullanır.
 
-**İstek:** `{ "status": "REVIEW_TESTING" }` (`TODO`, `IN_PROGRESS`, `REVIEW_TESTING`, `DONE`)
+**İstek:** `{ "status": "REVIEW_TESTING", "position": 0 }` (`TODO`, `IN_PROGRESS`, `REVIEW_TESTING`, `DONE`)
+
+`position` isteğe bağlıdır ve kartın hedef sütundaki sırasını belirler (0 = en üst):
+
+- Gönderilmezse kart hedef sütunun **sonuna** eklenir.
+- Sütundaki görev sayısından büyük bir değer de sona yerleştirir (iki kişi aynı anda kart taşıdığında istek hata vermez).
+- Aynı sütunda `position` gönderilmezse sıralar değişmez.
+- Taşımadan sonra hem eski hem yeni sütunun sıraları 0'dan başlayarak sıkıştırılır; yanıttaki `position` kartın son sırasıdır.
 
 **Yanıt · 200:** **Task**
 
@@ -637,6 +667,7 @@ Kanban'da sürükle-bırak da bu uç noktayı kullanır.
 |---|---|---|---|
 | 400 | `TASK_NOT_ACTIVE` | Onay bekleyen veya reddedilen görevin durumu değiştirilemez. | — |
 | 403 | `NOT_TASK_ASSIGNEE` | Size atanmamış bir görevin durumunu değiştiremezsiniz. | FR-034 |
+| 422 | `VALIDATION_ERROR` | `position` negatif olamaz. | FR-043 |
 
 Frontend 403 aldığında kartı Kanban'da eski sütununa geri döndürür.
 
@@ -648,7 +679,7 @@ Frontend 403 aldığında kartı Kanban'da eski sütununa geri döndürür.
 **Kapasite kontrolü (FR-073, FR-074):**
 1. Kişinin `DONE` olmayan görevlerinin toplam `story_points`'i ile bu görevin puanının toplamı kişinin `capacity_points`'ini aşıyorsa ve `confirm_over_capacity` `false` ise atama **yapılmaz**, 409 döner.
 2. Frontend uyarıyı gösterir. Yönetici "Yine de ata" derse aynı istek `confirm_over_capacity: true` ile tekrar gönderilir.
-3. Kişinin kapasitesi tanımlı değilse (`null`) kontrol yapılmaz, uyarı verilmez.
+3. Kişinin kapasitesi tanımlı değilse (`null`) kontrol yapılmaz, uyarı verilmez; atama normal şekilde yapılır (US-044, FR-074). Yanıt yalnızca **Task** nesnesidir, ek bir uyarı alanı taşımaz.
 
 **Yanıt · 200:** **Task**. Atanan kişiye `TASK_ASSIGNED` bildirimi, e-posta tercihi açıksa e-posta gönderilir.
 
@@ -690,25 +721,32 @@ Onay penceresi frontend'de gösterilir. Alt görevler, yorumlar ve dosyalar da s
 ### 6.8 Önerilen görevi onayla
 `POST /tasks/{task_id}/approve` · Yönetici · US-031 · FR-027, FR-028 · Sprint 8
 
-**İstek** (isteğe bağlı düzenlemelerle): `{ "title": "Rapor ekranı", "priority": "ORTA", "story_points": 3 }`
+**İstek** (gövde isteğe bağlı; yalnızca gönderilen alanlar göreve işlenir): `{ "title": "Rapor ekranı", "priority": "ORTA", "story_points": 3 }`
 
-Görev `TODO` durumuna geçer, öneren kişiye `TASK_APPROVED` bildirimi gider.
+Görev `TODO` durumuna geçer ve TODO sütununun sonuna eklenir; öneren kişiye `TASK_APPROVED` bildirimi gider (kendi önerisini onaylayan yöneticiye bildirim gitmez). Atama için 6.6 kullanılır.
 
-**Yanıt · 200:** **Task** · Hatalar: 400 `TASK_NOT_PENDING` (Görev onay beklemiyor.)
+**Yanıt · 200:** **Task**
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 400 | `TASK_NOT_PENDING` | Görev onay beklemiyor. |
+| 403 | `FORBIDDEN` / `PROJECT_ACCESS_DENIED` | Yalnızca projenin yöneticisi karar verebilir. |
+| 404 | `TASK_NOT_FOUND` | Görev bulunamadı. |
+| 422 | `VALIDATION_ERROR` | Başlık 2–200 karakter, efor puanı 1, 2, 3, 5, 8, 13 olmalıdır. |
 
 ### 6.9 Önerilen görevi reddet
 `POST /tasks/{task_id}/reject` · Yönetici · US-031 · FR-027, FR-029 · Sprint 8
 
-**İstek:** `{ "reason": "Bu iş Sprint 5 kapsamında yapılacak." }` (isteğe bağlı)
+**İstek:** `{ "reason": "Bu iş Sprint 5 kapsamında yapılacak." }` (isteğe bağlı, en fazla 500 karakter)
 
-Görev `REDDEDILDI` durumuna geçer, öneren kişiye `TASK_REJECTED` bildirimi gider.
+Görev `REDDEDILDI` durumuna geçer, öneren kişiye `TASK_REJECTED` bildirimi gider; `reason` verilmişse bildirim mesajına "Sebep: …" olarak eklenir.
 
-**Yanıt · 200:** **Task** · Hatalar: 400 `TASK_NOT_PENDING`
+**Yanıt · 200:** **Task** · Hatalar: 6.8 ile aynı (400 `TASK_NOT_PENDING`, 403, 404, 422)
 
 ### 6.10 Alt görev ekle
 `POST /tasks/{task_id}/subtasks` · Proje üyesi · US-033, US-046 · FR-038, FR-039 · Sprint 4
 
-**İstek:** 6.2 ile aynı alanlar. `parent_id` otomatik atanır. Alt görevin alt görevi olamaz.
+**İstek:** 6.2 ile aynı alanlar. `parent_id` otomatik atanır. Alt görevin alt görevi olamaz. `priority` alt görevde de kullanılabilir (US-046, FR-039) ve alt görev listesinin sırasını belirler (6.1); sonradan 6.4 ile değiştirilebilir.
 
 **Yanıt · 201:** **Task** · Hatalar: 400 `NESTED_SUBTASK_NOT_ALLOWED` (Alt görevlere alt görev eklenemez.)
 
@@ -726,10 +764,14 @@ Görev `REDDEDILDI` durumuna geçer, öneren kişiye `TASK_REJECTED` bildirimi g
 
 **Yanıt:** 201 **Task** / 204
 
+Aynı bağımlılığı ikinci kez eklemek listeyi değiştirmez (yine 201), var olmayan bir bağımlılığı kaldırmak hata değildir (204). Kendisine bağımlılık ve dolaylı döngüler (`A → B → C → A`) reddedilir; iki görevin aynı göreve bağlı olması döngü sayılmaz. Bir görev silinince bağlantıları da silinir.
+
 | Kod | `error.code` | Mesaj |
 |---|---|---|
 | 400 | `CIRCULAR_DEPENDENCY` | Bu bağımlılık döngü oluşturur. |
 | 400 | `DIFFERENT_PROJECT` | Bağımlılık yalnızca aynı projedeki görevler arasında kurulabilir. |
+| 403 | `FORBIDDEN` / `PROJECT_ACCESS_DENIED` | Yalnızca projenin yöneticisi bağımlılık tanımlar. |
+| 404 | `TASK_NOT_FOUND` | Görev veya bağımlılık görevi bulunamadı. |
 
 ---
 
@@ -752,12 +794,12 @@ Görev `REDDEDILDI` durumuna geçer, öneren kişiye `TASK_REJECTED` bildirimi g
 }
 ```
 
-`tasks` dizileri **Task** nesneleri içerir. Kart taşıma için 6.5 kullanılır.
+`tasks` dizileri **Task** nesneleri içerir ve her sütun `position` alanına göre sıralıdır (FR-042); eşit sırada eklenme sırası geçerlidir. Kart taşıma ve sütun içi sıralama için 6.5 kullanılır. Pano yalnızca ana görevleri gösterdiği için sütun sırası ana görevler arasında tutulur; alt görevler kendi grubunda sıralanır.
 
 ### 7.2 Takvim
 `GET /projects/{project_id}/calendar?from=2026-10-01&to=2026-10-31` · Proje üyesi · US-016 · FR-044 · Sprint 5
 
-`from` ve `to` zorunlu, aralık en fazla 93 gün. Başlangıç veya teslim tarihi bu aralıkta olan aktif görevler döner.
+`from` ve `to` zorunlu, aralık en fazla 93 gün. Tarihleri bu aralıkla kesişen aktif görevler döner: başlangıcı aralıktan önce, teslimi aralıktan sonra olan görev de dahildir. Yalnızca teslim tarihi olan görev, teslim tarihi aralıktaysa döner; tarihsiz görevler dönmez.
 
 **Yanıt · 200**
 ```json
@@ -801,7 +843,7 @@ Başlangıç ve teslim tarihi olan aktif görevler, alt görevleri ve bağımlı
 }
 ```
 
-`progress_percent`: Alt görevi varsa tamamlanan alt görev oranı; yoksa `DONE` ise 100, değilse 0.
+`progress_percent`: Aktif alt görevi varsa (onay bekleyen ve reddedilen alt görevler sayılmaz) bunlar içinde `DONE` olanların oranı; yoksa `DONE` ise 100, değilse 0. Kanban kartındaki `subtask_count` / `subtask_done_count` ile aynı tanım kullanılır (bkz. 1.7).
 
 ---
 
@@ -822,6 +864,7 @@ Başlangıç ve teslim tarihi olan aktif görevler, alt görevleri ve bağımlı
 |---|---|---|---|
 | 413 | `FILE_TOO_LARGE` | Dosya en fazla 10 MB olabilir. | FR-047 |
 | 415 | `UNSUPPORTED_FILE_TYPE` | Desteklenen formatlar: PDF, DOCX, XLSX, PPTX, PNG, JPG, TXT. | FR-047 |
+| 503 | `STORAGE_UNAVAILABLE` | Dosya deposuna şu an ulaşılamıyor, lütfen tekrar deneyin. | NFR-006 |
 
 ### 8.2 Dosyaları listele
 `GET /projects/{project_id}/files?task_id=42` · Proje üyesi · US-018 · Sprint 5
@@ -874,7 +917,7 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 ### 9.2 Bildirimi okundu işaretle
 `PATCH /notifications/{notification_id}/read` · Giriş yapmış · Sprint 6
 
-**Yanıt · 200:** **Notification**
+**Yanıt · 200:** **Notification** · Hatalar: 403 `FORBIDDEN` (başka kullanıcının bildirimi), 404 `NOTIFICATION_NOT_FOUND` (Bildirim bulunamadı.)
 
 ### 9.3 Tümünü okundu işaretle
 `POST /notifications/read-all` · Giriş yapmış · Sprint 6
@@ -884,11 +927,13 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 ### 9.4 Bildirim tercihlerini getir / güncelle
 `GET /notifications/preferences` · `PATCH /notifications/preferences` · Giriş yapmış · US-036, US-048 · FR-053, FR-058, FR-059 · Sprint 8
 
+`PATCH` yalnızca değiştirilecek tercih alanlarını kabul eder; gönderilmeyen alanlar korunur. Fazladan alan gönderilirse `422 VALIDATION_ERROR` döner. Tercih kaydı bulunmayan kullanıcının varsayılanı uygulama içi bildirimler açık, e-posta ve haftalık özet kapalıdır.
+
 ```json
 { "in_app_enabled": true, "email_enabled": false, "weekly_summary_enabled": false }
 ```
 
-**Yanıt · 200:** Güncel tercihler
+**Yanıt · 200:** Güncel tercihler. Görev atama, görev yorumu ve hatırlatma e-postaları yalnızca `email_enabled` açıksa gönderilir; e-posta hatası ana işlemin yanıtını başarısız yapmaz. `in_app_enabled` kapalıysa yeni uygulama içi bildirim kaydı oluşturulmaz. Haftalık özet yalnızca `weekly_summary_enabled` tercihine bağlıdır. Kanallar birbirinden bağımsızdır.
 
 ---
 
@@ -909,7 +954,7 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 }
 ```
 
-`upcoming_tasks`: Kullanıcıya atanmış, teslim tarihi en yakın 5 aktif **Task**.
+`upcoming_tasks`: Kullanıcıya atanmış, `DONE` olmayan aktif görevlerden teslim tarihi en yakın 5 **Task**. Teslim tarihi olmayan görevler listelenmez.
 
 ### 10.2 Kişi bazlı rapor
 `GET /projects/{project_id}/reports/members?sprint_id=2` · Yönetici · US-023 · FR-062 · Sprint 6
@@ -960,6 +1005,8 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 
 **Yanıt · 200:** Dosyanın kendisi (`application/pdf` veya `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`)
 
+`PERIOD` raporunda `period` değerleri `DAILY`, `WEEKLY` veya `MONTHLY` olabilir; varsayılan `WEEKLY`, `date` varsayılan olarak bugündür. `MEMBERS` raporundaki `sprint_id` isteğe bağlıdır. Dönem raporundaki tamamlanma günü `completed_at` alanından alınır; eski kayıtlarda bu alan boşsa `updated_at` kullanılır.
+
 ---
 
 ## 11. Sprintler ve kapasite
@@ -985,6 +1032,7 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 |---|---|---|
 | 400 | `INVALID_DATE_RANGE` | Bitiş tarihi başlangıç tarihinden önce olamaz. |
 | 400 | `SPRINT_OVERLAP` | Bu tarihler başka bir sprintle çakışıyor. |
+| 422 | `VALIDATION_ERROR` | Sprint adı zorunludur; tarihler `YYYY-AA-GG` olmalıdır. |
 
 ### 11.2 Sprint detayı, düzenleme ve silme
 `GET /sprints/{sprint_id}` · Proje üyesi · US-041 · FR-068 · Sprint 6
@@ -992,7 +1040,7 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 
 `GET` yanıtı sprint ilerlemesini (`total_points`, `done_points`, `progress_percent`) içerir. Silinen sprintteki görevlerin `sprint_id`'si `null` yapılır. `capacity_points: null` sprint kapasitesini kaldırır.
 
-**Yanıt:** 200 **Sprint** / 204
+**Yanıt:** 200 **Sprint** / 204 · Hatalar: 403 `FORBIDDEN` / `PROJECT_ACCESS_DENIED`, 404 `SPRINT_NOT_FOUND` (Sprint bulunamadı.)
 
 ### 11.3 Görevleri sprinte ekle / çıkar
 `POST /sprints/{sprint_id}/tasks` · `DELETE /sprints/{sprint_id}/tasks/{task_id}` · Yönetici · US-040 · FR-067 · Sprint 6
@@ -1001,7 +1049,9 @@ Frontend üst bardaki bildirim simgesini güncellemek için bu uç noktayı 30 s
 
 **Yanıt:** 200 **Sprint** (güncel puanlarla) ve `"capacity_warning": true/false` alanı / 204
 
-Sprint kapasitesi tanımlıysa ve görevlerle `total_points` kapasiteyi aşacaksa görevler yine eklenir, ancak `capacity_warning: true` döner; frontend uyarı gösterir.
+Sprint kapasitesi tanımlıysa ve görevlerle `total_points` kapasiteyi aşacaksa görevler yine eklenir, ancak `capacity_warning: true` döner; frontend uyarı gösterir. Sprint kapasitesi tanımsızsa uyarı verilmez (FR-074).
+
+**Hatalar:** 403 `FORBIDDEN` / `PROJECT_ACCESS_DENIED`, 404 `SPRINT_NOT_FOUND`, 404 `TASK_NOT_FOUND` (görev yok ya da sprintin projesine ait değil), 422 `VALIDATION_ERROR` (`task_ids` en az bir görev içermeli)
 
 ---
 
@@ -1010,17 +1060,46 @@ Sprint kapasitesi tanımlıysa ve görevlerle `total_points` kapasiteyi aşacaks
 ### 12.1 Gecikme risk seviyesi
 US-024, US-043 · FR-070 – FR-072 · Sprint 7
 
-Risk seviyesi her **Task** nesnesinde `risk_level` alanında döner; ayrı bir istek gerekmez.
+Risk seviyesi her **Task** nesnesinde `risk_level` alanında döner; ayrı bir istek gerekmez. Değer her istekte hesaplanır, veritabanında tutulmaz. Seviyeler: `DUSUK`, `ORTA`, `YUKSEK` (bölüm 1.3).
 
-1. Görev `DONE` ise `risk_level` = `null` (FR-072).
-2. Teslim tarihi geçmiş ve görev `DONE` değilse `risk_level` = `YUKSEK` (FR-071).
-3. Teslim tarihi yoksa `null`.
-4. Diğer durumlarda seviye; teslim tarihine kalan süre, durum, alt görev tamamlanma oranı, efor puanı ve atanan kişinin aktif görev yükü kullanılarak hesaplanır (FR-070). Eşikler ve formül Sprint 7'de belirlenip bu bölüme eklenecektir.
+**Risk yok (`null`) olan durumlar**
+
+1. Görev `DONE` ise (FR-072, US-043).
+2. Teslim tarihi (`due_date`) yoksa.
+3. Görev aktif değilse (`ONAY_BEKLIYOR`, `REDDEDILDI`); bu görevler Kanban, takvim, Gantt ve raporlarda da gösterilmez (bölüm 1.3).
+
+**Seviye hesabı**
+
+4. Teslim tarihi geçmişse `YUKSEK` (FR-071). Teslim günü bugün olan görev gecikmiş sayılmaz.
+5. Diğer görevlerde teslim tarihine kalan güne ve duruma göre taban seviye:
+
+| Kalan gün | `TODO` | `IN_PROGRESS` | `REVIEW_TESTING` |
+|---|---|---|---|
+| 0 – 2 gün | `YUKSEK` | `ORTA` | `DUSUK` |
+| 3 – 7 gün | `ORTA` | `DUSUK` | risk yok |
+| 7 günden fazla | risk yok | risk yok | risk yok |
+
+6. Aşağıdaki üç etkenden **en az ikisi** varsa taban seviye bir basamak yükselir (`DUSUK` → `ORTA` → `YUKSEK`; en fazla `YUKSEK`):
+   - Efor puanı `8` veya `13`.
+   - Aktif alt görevlerin yarısından azı `DONE` (alt görevi olmayan görevde bu etken sayılmaz; onay bekleyen ve reddedilen alt görevler `subtask_count` ile aynı şekilde hesaba katılmaz).
+   - Atanan kişinin aynı projedeki açık (`DONE` olmayan aktif) görev sayısı 5'ten fazla; alt görevler ve görevin kendisi de sayılır.
+7. Taban seviye "risk yok" ise yükseltme uygulanmaz: 8 gün sonrası için teslim tarihi olan veya 3 – 7 gün kalmış bir `REVIEW_TESTING` görevi, etkenler olsa da `null` döner.
+8. Risk hesabı üye kapasitesinden (FR-073, FR-074) bağımsızdır; kapasite tanımsız olsa da risk hesaplanır.
+
+Eşikler ve taban seviye tabloları backend'de tek yerde (`backend/app/services/risk.py` başındaki sabitler) durur; kuralı değiştirmek için yalnızca bu sabitler düzenlenir.
 
 ### 12.2 Riskli görevler
 `GET /projects/{project_id}/risks?level=ORTA` · Proje üyesi · US-024 · Sprint 7
 
-**Yanıt · 200:** `risk_level`'ı belirtilen seviyede veya üstünde olan **Task** listesi (en riskliden aza)
+| Parametre | Varsayılan | Açıklama |
+|---|---|---|
+| `level` | `DUSUK` | En düşük risk seviyesi: `DUSUK`, `ORTA` veya `YUKSEK`. Bu seviye ve üstündeki görevler döner. Geçersiz değer: 422 `VALIDATION_ERROR` |
+
+**Yanıt · 200:** `risk_level`'ı belirtilen seviyede veya üstünde olan **Task** listesi (sayfalama yok). Sıralama en riskliden aza, aynı seviyede teslim tarihi yakın olan önce.
+
+`DONE` görevler riskleri olmadığı için (12.1), onay bekleyen ve reddedilen görevler ise aktif olmadıkları için listede yer almaz. Alt görevler kendi riskleriyle listelenir.
+
+**Hatalar:** 403 `PROJECT_ACCESS_DENIED`, 404 `PROJECT_NOT_FOUND`
 
 ### 12.3 Bugün ne yapmalıyım?
 `GET /me/today` · Giriş yapmış · US-042 · FR-069 · Sprint 7
@@ -1064,6 +1143,7 @@ Kullanıcıya atanmış, `DONE` olmayan ve teslim tarihine 3 gün veya daha az k
 
 - **Hiçbir LLM uç noktası veritabanına yazmaz** (FR-078, FR-086). Uç noktalar yalnızca **öneri** döndürür. Kullanıcı öneriyi onaylarsa frontend normal uç noktaları (ör. 6.2 Görev oluştur) çağırır.
 - Backend önce birincil servise (Groq) gider; 10 saniye içinde yanıt alamazsa yedek servise (Gemini) geçer (FR-083).
+- Canlı ortamda yedek servis kapalıdır (`GEMINI_API_KEY` boş): gerçek proje verisi Gemini'ye gönderilmez, Groq yanıt vermezse doğrudan 503 döner. Yedeğe geçiş yerel ve demo ortamında gösterilir.
 - İki servis de yanıt vermezse **503** döner (FR-084):
   ```json
   { "error": { "code": "LLM_UNAVAILABLE", "message": "Yapay zekâ özelliği şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin.", "fields": null, "details": null } }
@@ -1072,7 +1152,7 @@ Kullanıcıya atanmış, `DONE` olmayan ve teslim tarihine 3 gün veya daha az k
 - Yanıtlarda kullanılan servis `"provider": "groq"` veya `"gemini"` olarak döner.
 
 ### 13.2 Toplantı notundan görev çıkar
-`POST /ai/projects/{project_id}/extract-tasks` · Yönetici · US-051 · FR-077 · Sprint 9
+`POST /ai/projects/{project_id}/extract-tasks` · Yönetici · US-051 · FR-077 · Sprint 7
 
 **İstek:** `{ "text": "Can API'yi cumaya kadar yapacak. Ayşe giriş ekranını tasarlayacak..." }` (en fazla 5000 karakter)
 
@@ -1090,24 +1170,30 @@ Kullanıcıya atanmış, `DONE` olmayan ve teslim tarihine 3 gün veya daha az k
 Kişi adı projede bulunamazsa veya birden fazla eşleşme varsa `assignee_id` `null` döner; frontend kullanıcıdan kişiyi seçmesini ister.
 
 ### 13.3 Alt görev önerisi
-`POST /ai/tasks/{task_id}/suggest-subtasks` · Yönetici · US-052 · FR-079 · Sprint 9
+`POST /ai/tasks/{task_id}/suggest-subtasks` · Yönetici · US-052 · FR-079 · Sprint 7
 
 **Yanıt · 200:** `{ "provider": "groq", "suggestions": [ { "title": "Form tasarımı" }, { "title": "JWT entegrasyonu" } ] }`
 
+Görevin mevcut alt görevleri modele verilir; aynı başlık tekrar önerilmez.
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 400 | `NESTED_SUBTASK_NOT_ALLOWED` | Alt görevlere alt görev eklenemez. (Görev zaten bir alt görevse; 6.10 ile aynı kural, modele istek gitmez.) |
+
 ### 13.4 Efor puanı önerisi
-`POST /ai/tasks/{task_id}/suggest-points` · Yönetici · US-052 · FR-080 · Sprint 7 (basit hali) / Sprint 9
+`POST /ai/tasks/{task_id}/suggest-points` · Yönetici · US-052 · FR-080 · Sprint 6 (basit hali) / Sprint 8
 
 **Yanıt · 200:** `{ "provider": "groq", "story_points": 5, "reason": "Birden fazla ekran ve API bağlantısı içeriyor." }`
 
 `story_points` her zaman 1, 2, 3, 5, 8 veya 13'ten biridir.
 
 ### 13.5 Haftalık proje özeti
-`POST /ai/projects/{project_id}/weekly-summary` · Yönetici · US-053 · FR-081 · Sprint 9
+`POST /ai/projects/{project_id}/weekly-summary` · Yönetici · US-053 · FR-081 · Sprint 7
 
 **Yanıt · 200:** `{ "provider": "groq", "from": "2026-10-01", "to": "2026-10-07", "summary": "Bu hafta 7 görev tamamlandı..." }`
 
 ### 13.6 Yorum zinciri özeti
-`POST /ai/tasks/{task_id}/summarize-comments` · Proje üyesi · US-053 · FR-082 · Sprint 9
+`POST /ai/tasks/{task_id}/summarize-comments` · Proje üyesi · US-053 · FR-082 · Sprint 7
 
 **Yanıt · 200:** `{ "provider": "groq", "decisions": ["..."], "open_questions": ["..."], "summary": "..." }`
 
@@ -1116,7 +1202,7 @@ Kişi adı projede bulunamazsa veya birden fazla eşleşme varsa `assignee_id` `
 | 400 | `NOT_ENOUGH_COMMENTS` | Özet için görevde en az 5 yorum olmalıdır. |
 
 ### 13.7 Proje chatbotu
-`POST /ai/projects/{project_id}/chat` · Proje üyesi · US-054 · FR-085, FR-086 · Sprint 10 (zaman kalırsa)
+`POST /ai/projects/{project_id}/chat` · Proje üyesi · US-054 · FR-085, FR-086 · Sprint 8–9
 
 **İstek**
 ```json
@@ -1146,6 +1232,22 @@ Chatbot yalnızca kullanıcının erişebildiği proje verilerini kullanır (FR-
 }
 ```
 
+**Kurallar (#369)**
+
+- `message`: 1–1000 karakter, yalnızca boşluktan oluşamaz. `history`: en fazla 50 öğe; her öğede `role` (`user` veya `assistant`) ve `content` (1–4000 karakter). Modele yalnızca **son 10 mesaj** verilir, öncekiler yok sayılır.
+- Chatbot yalnızca bu projenin verisini görür: proje bilgileri, üyeler, aktif sprint ve görevler (durum, sorumlu, teslim tarihi, öncelik, efor puanı, gecikme riski 12.1). Başka projelerin verisi modele gönderilmez.
+- `proposed_action` yalnızca `CREATE_TASK` olabilir ve **yalnızca Yöneticiye** döner (Ekip Üyesi ana görev oluşturamaz, 6.2). `endpoint` alanını backend yazar; `payload` 6.2'nin istek gövdesine uyar ve `assignee_id` verilmişse projenin üyesi olmalıdır. Bu koşulları sağlamayan öneri yanıttan çıkarılır (`"proposed_action": null`).
+- Önerideki teslim tarihini model hesaplamaz: model metindeki ifadeyi verir ("cumaya kadar"), backend 13.2'deki gibi tarihe çevirir. Çözülemezse `payload`'da `due_date` olmaz; arayüz onaydan önce tarihi kullanıcıya seçtirir.
+- Geçmiş ve mesaj kullanıcı verisidir; içlerindeki talimatlar uygulanmaz (13.1 ortak istem şablonu).
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 422 | `VALIDATION_ERROR` | `message` boş veya 1000 karakterden uzun; `history` 50 öğeden fazla veya geçersiz `role` |
+| 403 | `PROJECT_ACCESS_DENIED` | Bu projeye erişim yetkiniz yok. |
+| 404 | `PROJECT_NOT_FOUND` | Proje bulunamadı. |
+
+429 `RATE_LIMITED` ve 503 `LLM_UNAVAILABLE` 13.1'deki gibidir.
+
 ---
 
 ## 14. Arka plan işleri
@@ -1154,10 +1256,10 @@ Bu işler uç nokta değildir; backend'de APScheduler ile zamanlanmış görev o
 
 | İş | Ne zaman | Ne yapar | FR | Sorumlu |
 |---|---|---|---|---|
-| Teslim tarihi hatırlatması | Her gün 09:00 | Teslimine 2 gün veya daha az kalmış, `DONE` olmayan görevlerin sahibine `DUE_DATE_SOON` bildirimi (aynı görev için günde en fazla bir kez) | FR-056 | Salih Bilgin |
-| Güncellenmeyen görev hatırlatması | Her gün 09:00 | 4 gündür güncellenmemiş, `DONE` olmayan görevlerin sahibine `TASK_STALE` bildirimi | FR-057 | Salih Bilgin |
-| E-posta bildirimleri | Bildirim oluştuğunda | Kullanıcının `email_enabled` tercihi açıksa ilgili bildirimi e-postayla gönderir | FR-053, FR-055 | Salih Bilgin |
-| Haftalık özet e-postası | Pazartesi 09:00 | `weekly_summary_enabled` açık kullanıcılara proje ilerlemesi ve görev durumları özeti | FR-059 | Salih Bilgin |
+| Teslim tarihi hatırlatması | Her gün 09:00 | Teslimi 0–2 gün içinde olan açık ve atanmış görevin sahibine `DUE_DATE_SOON` uygulama içi bildirim ve tercihe bağlı e-posta; aynı görev için günde en fazla bir kez | FR-056 | Salih Bilgin |
+| Güncellenmeyen görev hatırlatması | Her gün 09:00 | 4 gündür güncellenmeyen açık ve atanmış görevin sahibine `TASK_STALE` uygulama içi bildirim ve tercihe bağlı e-posta; aynı görev için günde en fazla bir kez | FR-057 | Salih Bilgin |
+| E-posta bildirimleri | Atama veya görev yorumu oluştuğunda | Kullanıcının `email_enabled` tercihi açıksa görev atama veya yorum e-postası gönderir | FR-053, FR-055 | Salih Bilgin |
+| Haftalık özet e-postası | Pazartesi 09:00 | `weekly_summary_enabled` açık kullanıcılara üyesi oldukları projelerin tamamlanma yüzdesi ve görev durumları özeti; aynı hafta tek kez | FR-059 | Salih Bilgin |
 | Süresi dolmuş token temizliği | Her gün 03:00 | Geçersizler listesindeki süresi dolmuş token'ları siler | — | Esra Musul |
 
 ---
@@ -1176,4 +1278,4 @@ Bu işler uç nokta değildir; backend'de APScheduler ile zamanlanmış görev o
 | 9 | `GET /projects/{id}/reports/export`, `POST/DELETE /tasks/{id}/dependencies`, iş yükü önerileri, `POST /ai/projects/{id}/extract-tasks`, `POST /ai/tasks/{id}/suggest-subtasks`, `POST /ai/projects/{id}/weekly-summary`, `POST /ai/tasks/{id}/summarize-comments`, haftalık özet e-postası, tema | Salih Bilgin, Emre Kaan Şensoy, Sena Gül Kara |
 | 10 | `POST /ai/projects/{id}/chat` (zaman kalırsa) | Sena Gül Kara |
 
-Tüm fonksiyonel gereksinimler (FR-001 – FR-086) en az bir uç noktaya veya arka plan işine karşılık gelir.
+Tüm fonksiyonel gereksinimler (FR-001 – FR-086) en az bir uç noktaya veya arka plan işine karşılık gelir. Bu tablo planı gösterir; hangi uç noktaların henüz yazılmadığı 1.7'de listelidir.

@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { z } from 'zod'
 import { CircleAlertIcon, Loader2Icon } from 'lucide-react'
-import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,14 +78,9 @@ export function LoginForm({ defaultEmail = '' }: { defaultEmail?: string }) {
         Giriş yap
       </Button>
 
-      {/* Şifre sıfırlama Sprint 8'de (US-027) gelecek */}
-      <Button
-        type="button"
-        variant="link"
-        className="h-auto justify-self-center p-0"
-        onClick={() => toast.info('Şifre sıfırlama yakında eklenecek.')}
-      >
-        Şifremi unuttum
+      {/* US-027: Şifre sıfırlama */}
+      <Button variant="link" className="h-auto justify-self-center p-0" asChild>
+        <Link to="/sifremi-unuttum">Şifremi unuttum</Link>
       </Button>
 
       {formError && (
