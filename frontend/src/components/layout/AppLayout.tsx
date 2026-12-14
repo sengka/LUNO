@@ -76,7 +76,7 @@ function ProjectSubNav({ projectId, onNavigate }: { projectId: number; onNavigat
     ['/ekip', 'Ekip'],
   ]
   return (
-    <div className="mb-1 ml-[17px] grid border-l border-sidebar-border pl-3">
+    <div className="mb-1 ml-[17px] grid grid-cols-1 border-l border-sidebar-border pl-3">
       {views.map(([path, label]) => (
         <NavLink
           key={path}
@@ -121,10 +121,10 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
   const projectList = projects.data?.items ?? []
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-y-auto bg-sidebar p-4 text-sidebar-foreground">
+    <div className="flex h-full flex-col gap-5 overflow-x-hidden overflow-y-auto bg-sidebar p-4 text-sidebar-foreground">
       <Logo className="px-2 pt-2" tone="light" />
 
-      <nav className="grid gap-5" aria-label="Ana menü">
+      <nav className="grid grid-cols-1 gap-5" aria-label="Ana menü">
         <div className="grid gap-1">
           <NavLink to="/" end onClick={onNavigate} className={({ isActive }) => linkClass(isActive)}>
             <LayoutGridIcon className="size-5" />
@@ -144,7 +144,7 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
           </NavLink>
         </div>
 
-        <div className="grid gap-0.5">
+        <div className="grid grid-cols-1 gap-0.5">
           <SectionTitle
             action={
               <NavLink to="/projeler" end onClick={onNavigate} className="text-xs font-bold text-[#D3B8F7] hover:text-white">
@@ -157,7 +157,7 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
           {projectList.slice(0, SIDEBAR_PROJECT_LIMIT).map((project, index) => {
             const open = project.id === activeProjectId
             return (
-              <div key={project.id} className="grid">
+              <div key={project.id} className="grid grid-cols-1">
                 <NavLink
                   to={`/projeler/${project.id}`}
                   onClick={onNavigate}
@@ -167,7 +167,7 @@ function SidebarContent({ user, isAdmin, onNavigate }: { user: User; isAdmin: bo
                   )}
                 >
                   <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: PROJECT_DOTS[index % PROJECT_DOTS.length] }} />
-                  <span className="flex-1 truncate">{project.name}</span>
+                  <span className="min-w-0 flex-1 truncate" title={project.name}>{project.name}</span>
                   <ChevronRightIcon className={cn('size-4 text-sidebar-muted transition-transform', open && 'rotate-90')} />
                 </NavLink>
                 {open && <ProjectSubNav projectId={project.id} onNavigate={onNavigate} />}
