@@ -83,7 +83,7 @@ export function NotificationsPage() {
           ))}
         </div>
 
-        <section className="overflow-hidden rounded-xl border bg-card" aria-live="polite">
+        <section className="overflow-hidden rounded-2xl bg-card shadow-sm" aria-live="polite">
           {listQuery.isPending ? (
             <div className="grid gap-5 p-5" role="status" aria-label="Bildirimler yükleniyor">
               {[0, 1, 2].map((key) => (
@@ -156,7 +156,7 @@ export function NotificationsPage() {
         </section>
       </div>
 
-      <aside className="grid content-start gap-4 rounded-xl border bg-card p-5" aria-label="Bildirim özeti">
+      <aside className="grid content-start gap-4 rounded-2xl bg-card shadow-sm p-5" aria-label="Bildirim özeti">
         <h2 className="font-semibold text-brand">Bir bakışta</h2>
         <dl className="grid gap-3 text-sm">
           <div className="flex justify-between">

@@ -44,7 +44,7 @@ export function AiSuggestionCard({
   pending = false,
 }: AiSuggestionCardProps) {
   return (
-    <article className="grid gap-3 rounded-xl border bg-card p-4">
+    <article className="grid gap-3 rounded-2xl bg-card shadow-sm p-4">
       <header className="flex items-start justify-between gap-3">
         <h3 className="font-semibold text-brand">{title}</h3>
         <span className="shrink-0 rounded-md border border-primary/30 bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
@@ -75,7 +75,7 @@ export function AiSuggestionCard({
 // Öneri beklenirken (mockup: "Öneriler hazırlanıyor…")
 export function AiLoading() {
   return (
-    <div role="status" className="grid gap-3 rounded-xl border bg-card p-4">
+    <div role="status" className="grid gap-3 rounded-2xl bg-card shadow-sm p-4">
       <span className="text-sm font-medium text-brand">Öneriler hazırlanıyor…</span>
       <Skeleton className="h-3 w-full" />
       <Skeleton className="h-3 w-2/3" />
@@ -101,7 +101,7 @@ export function AiError({ error, onRetry }: { error: unknown; onRetry?: () => vo
         : 'Yapay zekâ önerisi alınamadı.'
 
   return (
-    <div role="alert" className="grid gap-3 rounded-xl border bg-card p-4">
+    <div role="alert" className="grid gap-3 rounded-2xl bg-card shadow-sm p-4">
       <p className="text-sm font-medium text-destructive">{message}</p>
       {onRetry && (
         <Button size="sm" variant="secondary" className="justify-self-start" onClick={onRetry}>

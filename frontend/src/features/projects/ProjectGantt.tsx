@@ -42,7 +42,7 @@ function GanttChart({ items, mode, projectId }: { items: GanttItem[]; mode: View
   }, [items, mode, navigate, projectId])
   return <div className="grid min-w-0 gap-3">
     <Button variant="outline" className="justify-self-start" onClick={() => chart.current?.scroll_current()}>Bugüne git</Button>
-    <div ref={container} className="min-w-0 overflow-hidden rounded-xl border bg-card" role="img" aria-label="Görev süreleri, ilerleme ve bağımlılık okları. Oklar önce tamamlanacak görevden bekleyen göreve gider. Ayrıntılar aşağıdaki görev tablosunda." />
+    <div ref={container} className="min-w-0 overflow-hidden rounded-2xl bg-card shadow-sm" role="img" aria-label="Görev süreleri, ilerleme ve bağımlılık okları. Oklar önce tamamlanacak görevden bekleyen göreve gider. Ayrıntılar aşağıdaki görev tablosunda." />
   </div>
 }
 
@@ -66,7 +66,7 @@ export default function ProjectGantt({ projectId }: { projectId: number }) {
       <GanttChart items={items} mode={mode} projectId={projectId} />
       <TimelineLegend />
       <p className="text-sm text-muted-foreground">Oklar önce tamamlanması gereken görevden bekleyen göreve gider. Tarihsiz veya gizlenen görevlere ok çizilmez; bağlı görev numaraları tabloda kalır. Bağımlılıkları görev detayından düzenleyebilirsin.</p>
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      <div className="overflow-x-auto rounded-2xl bg-card shadow-sm">
         <table className="w-full text-left text-sm"><caption className="sr-only">Görev tarihleri ve ilerleme oranları</caption>
           <thead><tr className="border-b"><th className="p-3">Görev</th><th className="p-3">Başlangıç</th><th className="p-3">Teslim</th><th className="p-3">İlerleme</th><th className="p-3">Önce tamamlanacak görevler</th></tr></thead>
           <tbody>{items.map((item) => <tr key={item.task_id} className="border-b last:border-0">
@@ -76,6 +76,6 @@ export default function ProjectGantt({ projectId }: { projectId: number }) {
           </tr>)}</tbody>
         </table>
       </div>
-    </> : <p role="status" className="rounded-xl border bg-card p-5 text-muted-foreground">Gantt’ta gösterilecek görev yok. Görevlere başlangıç ve teslim tarihi ekleyebilirsin.</p>)}
+    </> : <p role="status" className="rounded-2xl bg-card shadow-sm p-5 text-muted-foreground">Gantt’ta gösterilecek görev yok. Görevlere başlangıç ve teslim tarihi ekleyebilirsin.</p>)}
   </section>
 }

@@ -28,7 +28,7 @@ export function TaskCommentSummary({ taskId }: { taskId: number }) {
       {summary.isSuccess && (
         <>
           <AiNotice />
-          <article className="grid gap-4 rounded-xl border bg-card p-4">
+          <article className="grid gap-4 rounded-2xl bg-card shadow-sm p-4">
             <header className="flex items-start justify-between gap-3">
               <h3 className="font-semibold text-brand">Yorum zinciri özeti</h3>
               <span className="shrink-0 rounded-md border border-primary/30 bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">

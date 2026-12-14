@@ -103,7 +103,7 @@ export function MeetingNotesTasks({ projectId }: { projectId: number }) {
       <AiNotice className="py-3" />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section aria-labelledby="meeting-notes-title" className="grid content-start gap-4 rounded-xl border bg-card p-5">
+        <section aria-labelledby="meeting-notes-title" className="grid content-start gap-4 rounded-2xl bg-card shadow-sm p-5">
           <div>
             <h3 id="meeting-notes-title" className="text-lg font-semibold text-brand">
               Toplantı notundan görev çıkar

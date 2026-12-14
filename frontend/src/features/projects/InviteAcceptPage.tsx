@@ -44,7 +44,7 @@ function InviteAcceptContent({ token }: { token: string }) {
           : 'Davet kabul edilemedi. Lütfen tekrar dene.'
 
   return (
-    <section className="mx-auto grid max-w-xl gap-5 rounded-xl border bg-card p-6">
+    <section className="mx-auto grid max-w-xl gap-5 rounded-2xl bg-card shadow-sm p-6">
       <h1 className="text-2xl font-semibold">Proje daveti</h1>
 
       <p className="text-sm text-muted-foreground">

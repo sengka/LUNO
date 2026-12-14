@@ -106,7 +106,7 @@ export function FileUploadZone({ projectId, taskId, onUploaded }: FileUploadZone
       {items.length > 0 && (
         <ul className="grid gap-2" aria-label="Yüklenen dosyalar">
           {items.map((item) => (
-            <li key={item.key} className="grid gap-2 rounded-xl border bg-card p-3">
+            <li key={item.key} className="grid gap-2 rounded-2xl bg-card shadow-sm p-3">
               <div className="flex items-center gap-3">
                 <FileIcon className="size-4 shrink-0 text-primary" />
                 <div className="grid min-w-0 flex-1">

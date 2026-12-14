@@ -149,7 +149,7 @@ export function ProjectChatbot() {
         <section
           role="dialog"
           aria-label="Luno proje asistanı"
-          className="fixed right-4 bottom-28 z-40 flex h-[min(620px,calc(100dvh-9rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-xl"
+          className="fixed right-4 bottom-28 z-40 flex h-[min(620px,calc(100dvh-9rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl bg-card shadow-sm shadow-xl"
         >
           <header className="flex items-center gap-3 border-b px-4 py-3">
             <img src={mascot} alt="" className="size-13 rounded-full bg-secondary object-contain p-0.5" />

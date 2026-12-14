@@ -60,6 +60,7 @@ function ProjectSubNav({ projectId, onNavigate }: { projectId: number; onNavigat
   const isProjectAdmin = useIsProjectAdmin(projectId)
   const base = `/projeler/${projectId}`
   const views: [string, string][] = [
+    ['/genel-bakis', 'Genel bakış'],
     ['', 'Kanban'],
     ['/takvim', 'Takvim'],
     ['/gantt', 'Gantt'],
@@ -72,6 +73,7 @@ function ProjectSubNav({ projectId, onNavigate }: { projectId: number; onNavigat
           ['/raporlar', 'Raporlar'],
         ] as [string, string][])
       : []),
+    ['/ekip', 'Ekip'],
   ]
   return (
     <div className="mb-1 ml-[17px] grid border-l border-sidebar-border pl-3">

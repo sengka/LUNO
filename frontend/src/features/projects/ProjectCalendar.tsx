@@ -31,7 +31,7 @@ export default function ProjectCalendar({ projectId }: { projectId: number }) {
     <div><h2 className="text-xl font-semibold text-brand">Takvim</h2><p className="text-sm text-muted-foreground">Görev başlangıçları ve teslim tarihleri</p></div>
     {query.isError && <TimelineError error={query.error} fetching={query.isFetching} retry={() => void query.refetch()} />}
     {range && query.isPending && <p role="status">Takvim yükleniyor…</p>}
-    <div className="min-w-0 rounded-xl border bg-card p-3 sm:p-5" aria-busy={query.isFetching}>
+    <div className="min-w-0 rounded-2xl bg-card shadow-sm p-3 sm:p-5" aria-busy={query.isFetching}>
       <FullCalendar
         plugins={[dayGridPlugin, classicThemePlugin]}
         locale={trLocale}
@@ -64,7 +64,7 @@ export default function ProjectCalendar({ projectId }: { projectId: number }) {
         }}
       />
     </div>
-    {query.isSuccess && events.length === 0 && <p role="status" className="rounded-xl border bg-card p-5 text-muted-foreground">Bu tarih aralığında planlanmış görev yok.</p>}
+    {query.isSuccess && events.length === 0 && <p role="status" className="rounded-2xl bg-card shadow-sm p-5 text-muted-foreground">Bu tarih aralığında planlanmış görev yok.</p>}
     <TimelineLegend />
   </section>
 }

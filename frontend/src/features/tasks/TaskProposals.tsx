@@ -144,7 +144,7 @@ export function TaskProposals({ projectId }: { projectId: number }) {
       {rejected.length > 0 && (
         <ul className="grid gap-2" aria-label="Reddedilen öneriler">
           {rejected.map((task) => (
-            <li key={task.id} className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+            <li key={task.id} className="flex items-center justify-between gap-3 rounded-2xl bg-card shadow-sm px-4 py-3">
               <Link to={`/gorevler/${task.id}`} className="min-w-0 truncate font-medium hover:text-brand hover:underline">
                 {task.title}
               </Link>
@@ -200,7 +200,7 @@ function ProposalCard({
   }
 
   return (
-    <li className="grid gap-3 rounded-xl border bg-card p-5">
+    <li className="grid gap-3 rounded-2xl bg-card shadow-sm p-5">
       <div className="flex items-start justify-between gap-3">
         <Link to={`/gorevler/${task.id}`} className="min-w-0 break-words font-semibold hover:text-brand hover:underline">
           {task.title}

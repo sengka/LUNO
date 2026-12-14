@@ -82,7 +82,7 @@ export function ProjectsPage() {
       ) : (
         <>
           {projectsQuery.data.items.length === 0 ? (
-            <p className="rounded-xl border bg-card p-6 text-muted-foreground">Bu sayfada gösterilecek proje yok.</p>
+            <p className="rounded-2xl bg-card shadow-sm p-6 text-muted-foreground">Bu sayfada gösterilecek proje yok.</p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {projectsQuery.data.items.map((project) => (
@@ -121,7 +121,7 @@ function ProjectCard({ project }: { project: Project }) {
   return (
     <Link
       to={`/projeler/${project.id}`}
-      className="grid content-start gap-4 rounded-xl border bg-card p-5 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+      className="grid content-start gap-4 rounded-2xl bg-card shadow-sm p-5 transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="grid gap-1.5">
         <h2 className="break-words text-lg font-semibold">{project.name}</h2>
