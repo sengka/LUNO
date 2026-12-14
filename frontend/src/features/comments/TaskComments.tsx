@@ -180,7 +180,7 @@ function CommentForm({ taskId, onAdded }: { taskId: number; onAdded: () => void 
     <form onSubmit={handleSubmit} className="flex gap-3">
       <UserAvatar user={user} className="size-9 shrink-0" />
       <div className="grid flex-1 gap-2">
-        <div className="grid gap-2 rounded-xl border bg-card p-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+        <div className="grid gap-2 rounded-2xl bg-card shadow-sm p-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
           <label htmlFor="comment-body" className="sr-only">
             Yorumun
           </label>

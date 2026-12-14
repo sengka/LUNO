@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v1.9 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v2.1 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -17,7 +17,9 @@
 | v1.6 | 2 Aralık 2026 | Açıklama düzeltmeleri, uç nokta ve alan değişikliği yok: 6.4'te `priority` ve `story_points` için `null` ile temizleme; 7.2'de aralıkla kesişen görevler; 7.3'te Gantt ilerlemesinin yalnızca aktif alt görevlerle hesaplanması (1.7'ye henüz uygulanmadığı notu); 10.1'de `upcoming_tasks` için `DONE` ve tarihsiz görevlerin hariç olması; 13.1'de canlı ortamda yedek servisin kapalı olması |
 | v1.7 | 3 Aralık 2026 | 13.7 Proje chatbotu: mesaj 1–1000 karakter, geçmişten son 10 mesaj; `proposed_action` yalnızca `CREATE_TASK` ve yalnızca Yöneticiye, `endpoint` backend'de yazılır, teslim tarihi metindeki ifadeden backend'de çözülür; hata tablosu eklendi (#369) |
 | v1.8 | 3 Aralık 2026 | Uygulama durumu güncellendi, uç nokta ve alan değişikliği yok: 3.5 – 3.8 (#384) ve 13.7 (#390) yazıldığı için "Henüz yazılmadı" notları ve 1.7'deki satırları kaldırıldı; 1.7'de yalnızca 9.4 bildirim tercihleri kaldı |
+| v2.0 | 14 Aralık 2026 | Proje bazlı roller (#388): **Yönetici** artık projenin yöneticisi demektir (1.2). Herkes proje oluşturabilir (5.2), oluşturan o projenin yöneticisi olur. **Project** nesnesine `my_role`, **ProjectMember** nesnesine `project_role`; 5.7'de isteğe bağlı `project_role`; 5.11'de `project_role` güncellenebilir ve `400 LAST_PROJECT_ADMIN`; davetle katılan ekip üyesi olur (5.9). Sistem rolü yalnızca 4. bölüm için kullanılır. Yönetici gerektiren uçlarda proje üyeliği rolden önce kontrol edilir: üye olmayana 403 `PROJECT_ACCESS_DENIED`, üye ama yönetici olmayana 403 `FORBIDDEN` |
 | v1.9 | 4 Aralık 2026 | US-030 açıldı: ekip üyesi 6.2 ile görev önerebilir (`ONAY_BEKLIYOR`, `assignee_id` yok sayılır, yöneticilere `TASK_PENDING_APPROVAL`); 1.7'deki "henüz açılmadı" notu kaldırıldı. Uç nokta ve alan değişikliği yok |
+| v2.1 | 14 Aralık 2026 | Sprint raporu eklendi: 11.4 rapor penceresinin hazır değerleri, 11.5 raporu Word (.docx) olarak oluşturma. Yalnızca projenin yöneticisi; yapay zekâ yanıt vermezse rapor yine iner ve `X-Report-AI: false` döner. CORS yanıtlarında `Content-Disposition` ve `X-Report-AI` başlıkları tarayıcıya açıldı |
 
 ## İçindekiler
 
@@ -65,13 +67,16 @@
   - **Herkese açık:** Giriş gerekmez
   - **Giriş yapmış:** Her rol
   - **Proje üyesi:** İlgili projenin üyesi olan kullanıcı (FR-013)
-  - **Yönetici:** Sistem rolü `YONETICI` olan ve ilgili projenin üyesi olan kullanıcı
+  - **Yönetici:** İlgili projede proje rolü `YONETICI` olan üye (#388). Kişinin sistem rolüne bakılmaz; aynı kişi bir projede yönetici, başka bir projede ekip üyesi olabilir
+  - **Sistem yöneticisi:** Sistem rolü `YONETICI` olan kullanıcı. Yalnızca 4. bölümdeki (Kullanıcılar) uç noktalarda kullanılır
+- Yönetici gerektiren uçlarda sıra: proje veya kayıt yoksa 404, kullanıcı projenin üyesi değilse 403 `PROJECT_ACCESS_DENIED`, üye ama proje yöneticisi değilse 403 `FORBIDDEN`
 
 ### 1.3 Sabit değerler (enum)
 
 | Alan | Değerler |
 |---|---|
 | Sistem rolü (`role`) | `YONETICI`, `EKIP_UYESI` |
+| Proje rolü (`project_role`, `my_role`) | `YONETICI`, `EKIP_UYESI` |
 | Görev durumu (`status`) | `ONAY_BEKLIYOR`, `REDDEDILDI`, `TODO`, `IN_PROGRESS`, `REVIEW_TESTING`, `DONE` |
 | Öncelik (`priority`) | `DUSUK`, `ORTA`, `YUKSEK` |
 | Efor puanı (`story_points`) | `1`, `2`, `3`, `5`, `8`, `13` |
@@ -192,12 +197,15 @@ Uç noktalar aşağıdaki nesneleri döndürür. "Yanıt: **Task**" gibi ifadele
   "progress_percent": 42.5,
   "member_count": 6,
   "created_by": { "id": 1, "full_name": "Sena Gül Kara", "avatar_url": null },
+  "my_role": "YONETICI",
   "created_at": "2026-10-05T09:30:00Z",
   "updated_at": "2026-10-06T14:00:00Z"
 }
 ```
 
 `progress_percent`: Aktif ana görevler içinde `DONE` olanların yüzdesi (FR-061). Görev yoksa `0`.
+
+`my_role`: İsteği yapan kullanıcının bu projedeki rolü (#388). 5.1 – 5.4'te dolu döner; 5.9'un yanıtında yer almaz.
 
 ### ProjectMember
 
@@ -206,6 +214,7 @@ Uç noktalar aşağıdaki nesneleri döndürür. "Yanıt: **Task**" gibi ifadele
   "user": { "id": 7, "full_name": "Ayşe Yılmaz", "avatar_url": null },
   "email": "ayse@ornek.com",
   "system_role": "EKIP_UYESI",
+  "project_role": "EKIP_UYESI",
   "technical_role": "Frontend Geliştirici",
   "capacity_points": 13,
   "joined_at": "2026-10-05T10:00:00Z"
@@ -213,6 +222,8 @@ Uç noktalar aşağıdaki nesneleri döndürür. "Yanıt: **Task**" gibi ifadele
 ```
 
 `capacity_points`: Kapasite sınırı tanımlanmamışsa `null` (FR-074).
+
+`project_role`: Üyenin bu projedeki rolü (#388). Yetkiyi bu alan belirler; `system_role` yalnızca bilgi içindir.
 
 ### Task
 
@@ -431,14 +442,14 @@ E-posta kayıtlı olsun olmasın aynı yanıt döner. Kayıtlıysa 30 dakika ge�
 ## 4. Kullanıcılar ve roller
 
 ### 4.1 Kullanıcıları listele
-`GET /users?search=ayse&page=1&limit=10` · Yönetici · US-004, US-010 · Sprint 2
+`GET /users?search=ayse&page=1&limit=10` · Sistem yöneticisi · US-004, US-010 · Sprint 2
 
 `search`: Ad veya e-postada arama (isteğe bağlı, büyük/küçük harf duyarsız). Rol değiştirme ve projeye üye ekleme ekranlarında kullanılır.
 
 **Yanıt · 200:** Sayfalı **User** listesi · Hatalar: 403 `FORBIDDEN` (FR-012)
 
 ### 4.2 Sistem rolünü değiştir
-`PATCH /users/{user_id}/role` · Yönetici · US-004 · FR-011 · Sprint 2
+`PATCH /users/{user_id}/role` · Sistem yöneticisi · US-004 · FR-011 · Sprint 2
 
 **İstek:** `{ "role": "YONETICI" }`
 
@@ -461,7 +472,7 @@ E-posta kayıtlı olsun olmasın aynı yanıt döner. Kayıtlıysa 30 dakika ge�
 **Yanıt · 200:** Sayfalı **Project** listesi. **Yalnızca kullanıcının üyesi olduğu projeler** döner.
 
 ### 5.2 Proje oluştur
-`POST /projects` · Sistem rolü Yönetici · US-006 · FR-015, FR-016 · Sprint 3
+`POST /projects` · Giriş yapmış · US-006 · FR-015, FR-016 · Sprint 3 (#388 ile herkese açıldı)
 
 **İstek**
 ```json
@@ -479,12 +490,11 @@ E-posta kayıtlı olsun olmasın aynı yanıt döner. Kayıtlıysa 30 dakika ge�
 | `description` | İsteğe bağlı, en fazla 2000 karakter |
 | `start_date`, `end_date` | Zorunlu |
 
-**Yanıt · 201:** **Project**. Oluşturan yönetici otomatik olarak projenin üyesi olur.
+**Yanıt · 201:** **Project** (`my_role: "YONETICI"`). Oluşturan kişi projeye proje rolü `YONETICI` olarak eklenir.
 
 | Kod | `error.code` | Mesaj | FR |
 |---|---|---|---|
 | 400 | `INVALID_DATE_RANGE` | Bitiş tarihi başlangıç tarihinden önce olamaz. | FR-016 |
-| 403 | `FORBIDDEN` | Bu işlem için yetkiniz yok. | FR-012 |
 | 422 | `VALIDATION_ERROR` | Lütfen hatalı alanları düzeltin. | — |
 
 ### 5.3 Proje detayı
@@ -497,24 +507,24 @@ E-posta kayıtlı olsun olmasın aynı yanıt döner. Kayıtlıysa 30 dakika ge�
 
 **İstek:** `name`, `description`, `start_date`, `end_date` alanlarından gönderilenler güncellenir.
 
-**Yanıt · 200:** **Project** · Hatalar: 400 `INVALID_DATE_RANGE`, 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`
+**Yanıt · 200:** **Project** · Hatalar: 400 `INVALID_DATE_RANGE`, 403 `PROJECT_ACCESS_DENIED`, 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`
 
 ### 5.5 Projeyi sil
 `DELETE /projects/{project_id}` · Yönetici · US-009 · FR-019, FR-020 · Sprint 3
 
 Onay penceresi (FR-019) frontend'de gösterilir; kullanıcı onaylayınca bu istek atılır. Projeye bağlı görevler, dosyalar, yorumlar ve sprintler de silinir.
 
-**Yanıt · 204** · Hatalar: 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`
+**Yanıt · 204** · Hatalar: 403 `PROJECT_ACCESS_DENIED`, 403 `FORBIDDEN`, 404 `PROJECT_NOT_FOUND`
 
 ### 5.6 Proje üyelerini listele
 `GET /projects/{project_id}/members` · Proje üyesi · US-010, US-029 · FR-014 · Sprint 3
 
-**Yanıt · 200:** **ProjectMember** listesi (sayfasız). Sistem rolü ve teknik rol birlikte döner.
+**Yanıt · 200:** **ProjectMember** listesi (sayfasız). Proje rolü, sistem rolü ve teknik rol birlikte döner.
 
 ### 5.7 Projeye üye ekle (e-posta ile)
 `POST /projects/{project_id}/members` · Yönetici · US-010 · FR-021 · Sprint 3
 
-**İstek:** `{ "email": "can@ornek.com", "technical_role": "Backend Geliştirici" }` (`technical_role` isteğe bağlı)
+**İstek:** `{ "email": "can@ornek.com", "technical_role": "Backend Geliştirici", "project_role": "EKIP_UYESI" }` (`technical_role` ve `project_role` isteğe bağlı; `project_role` gönderilmezse `EKIP_UYESI`)
 
 **Yanıt · 201:** **ProjectMember**
 
@@ -536,7 +546,7 @@ Bağlantı 7 gün geçerlidir.
 ### 5.9 Daveti kabul et
 `POST /invites/{token}/accept` · Giriş yapmış · US-010 · FR-021 · Sprint 3
 
-Davet bağlantısını açan kullanıcı giriş yapmamışsa frontend önce giriş veya kayıt ekranına yönlendirir, ardından bu isteği atar.
+Davet bağlantısını açan kullanıcı giriş yapmamışsa frontend önce giriş veya kayıt ekranına yönlendirir, ardından bu isteği atar. Davetle katılan kişi projeye proje rolü `EKIP_UYESI` olarak eklenir; gerekirse yönetici 5.11 ile rolünü değiştirir.
 
 **Yanıt · 200:** **Project**
 
@@ -557,14 +567,21 @@ Onay penceresi frontend'de gösterilir. Çıkarılan üyeye atanmış görevleri
 | 400 | `CANNOT_REMOVE_SELF` | Kendinizi projeden çıkaramazsınız. |
 | 404 | `MEMBER_NOT_FOUND` | Bu kullanıcı projenin üyesi değil. |
 
-### 5.11 Üyenin teknik rolünü ve kapasitesini güncelle
+### 5.11 Üyenin teknik rolünü, kapasitesini ve proje rolünü güncelle
 `PATCH /projects/{project_id}/members/{user_id}` · Yönetici · US-025, US-029 · FR-023, FR-075 · Sprint 7 (teknik rol Sprint 8)
 
-**İstek** (gönderilen alanlar güncellenir): `{ "technical_role": "Frontend Geliştirici", "capacity_points": 13 }`
+**İstek** (gönderilen alanlar güncellenir): `{ "technical_role": "Frontend Geliştirici", "capacity_points": 13, "project_role": "YONETICI" }`
 
-`capacity_points: null` gönderilirse kapasite sınırı kaldırılır.
+`capacity_points: null` gönderilirse kapasite sınırı kaldırılır. `project_role` `null` olamaz (#388). Yönetici kendi rolünü de düşürebilir; ancak projede en az bir yönetici kalmalıdır.
 
-**Yanıt · 200:** **ProjectMember** · Hatalar: 404 `MEMBER_NOT_FOUND`, 422 `VALIDATION_ERROR`
+**Yanıt · 200:** **ProjectMember**
+
+| Kod | `error.code` | Mesaj |
+|---|---|---|
+| 400 | `LAST_PROJECT_ADMIN` | Projenin son yöneticisi ekip üyesi yapılamaz. |
+| 403 | `FORBIDDEN` | Bu işlem için yetkiniz yok. |
+| 404 | `MEMBER_NOT_FOUND` | Bu kullanıcı projenin üyesi değil. |
+| 422 | `VALIDATION_ERROR` | Lütfen hatalı alanları düzeltin. |
 
 ---
 
@@ -1053,6 +1070,72 @@ Sprint kapasitesi tanımlıysa ve görevlerle `total_points` kapasiteyi aşacaks
 
 **Hatalar:** 403 `FORBIDDEN` / `PROJECT_ACCESS_DENIED`, 404 `SPRINT_NOT_FOUND`, 404 `TASK_NOT_FOUND` (görev yok ya da sprintin projesine ait değil), 422 `VALIDATION_ERROR` (`task_ids` en az bir görev içermeli)
 
+### 11.4 Sprint raporu hazır değerleri
+`GET /sprints/{sprint_id}/report/defaults` · Yönetici
+
+"Rapor bilgileri" penceresi açılırken çağrılır. Toplantı tarihleri sprintten gelir: sprint toplantısı başlangıç tarihi, review ve retrospektif bitiş tarihi. Katılımcılar varsayılan olarak tüm proje üyeleridir. `members` önce yöneticiler, sonra ada göre sıralıdır.
+
+**Yanıt:** 200
+```json
+{
+  "prepared_by": { "full_name": "Sena Gül Kara", "project_role": "YONETICI" },
+  "members": [ { "id": 1, "full_name": "Sena Gül Kara" }, { "id": 2, "full_name": "Aybüke Et" } ],
+  "meetings": [
+    { "type": "SPRINT_PLANNING", "date": "2026-12-01", "participant_ids": [1, 2], "notes": "" },
+    { "type": "SPRINT_REVIEW", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" },
+    { "type": "RETROSPECTIVE", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" }
+  ],
+  "live_env_note": ""
+}
+```
+
+**Hatalar:** 401 `UNAUTHORIZED`, 403 `PROJECT_ACCESS_DENIED` (proje üyesi değil), 403 `FORBIDDEN` (üye ama yönetici değil), 404 `SPRINT_NOT_FOUND`
+
+### 11.5 Sprint raporunu oluştur (Word)
+`POST /sprints/{sprint_id}/report` · Yönetici
+
+Sprint raporunu ekibin şablonuna göre `.docx` olarak üretir. İstekteki bilgiler veritabanına yazılmaz.
+
+- **Koddan gelenler:** başlık tablosu, ekip, sprint hedefi, kullanıcı hikâyeleri, yüksek öncelikli görevler, devreden işler, metrikler, toplantılar, sonraki sprint ve görevleri, bitti tanımı. "Hikâye" sprintteki aktif görevlerden üst görevi olmayan (ya da üst görevi bu sprintte olmayan) görevdir. Planlanan ve tamamlanan puan 11.2'deki `total_points` ve `done_points` ile aynıdır.
+- **Yapay zekânın yazdıkları:** sonuç paragrafı, neden açık kaldı, canlı ortam notunun rapor dili, retrospektif, riskler, sonraki sprintin sıralaması, beklenen demo. 13.1'deki ortak kurallar geçerlidir; yalnızca yanıt sınırı daha uzundur (`SPRINT_REPORT_LLM_MAX_OUTPUT_TOKENS`, `SPRINT_REPORT_LLM_TIMEOUT_SECONDS`).
+- **Yapay zekâ yanıt vermezse** rapor yine üretilir; yorum bölümlerine "[Yapay zekâ şu an kullanılamıyor; bu bölümü elle doldurun.]" yazılır ve `X-Report-AI: false` döner. Bu durumda 503 dönmez.
+- Sprint henüz bitmediyse başlıkta "(ara rapor)" yazar. Canlı ortam notu boşsa 4.2 bölümü rapora girmez.
+- İstek dakikalık yapay zekâ sınırından (13.1) düşer; yetki ve doğrulama hatası alan istekler sayılmaz.
+
+**İstek**
+```json
+{
+  "meetings": [
+    { "type": "SPRINT_PLANNING", "date": "2026-12-01", "participant_ids": [1, 2], "notes": "Kapsam belirlendi" },
+    { "type": "SPRINT_REVIEW", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" },
+    { "type": "RETROSPECTIVE", "date": "2026-12-14", "participant_ids": [1], "notes": "" }
+  ],
+  "live_env_note": "Dosya yükleme canlıda düzeltildi."
+}
+```
+
+| Alan | Kural |
+|---|---|
+| `meetings` | Tam 3 toplantı; `SPRINT_PLANNING`, `SPRINT_REVIEW`, `RETROSPECTIVE` tiplerinin her birinden bir tane |
+| `meetings[].date` | `YYYY-AA-GG` |
+| `meetings[].participant_ids` | En az 1 kişi; hepsi projenin üyesi olmalı (tekrar edenler bir kez sayılır) |
+| `meetings[].notes` | İsteğe bağlı, en fazla 500 karakter |
+| `live_env_note` | İsteğe bağlı, en fazla 1000 karakter |
+
+**Yanıt:** 200, gövde Word dosyası
+- `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+- `Content-Disposition: attachment; filename="sprint_raporu_{sprint_id}.docx"; filename*=UTF-8''Sprint%205%20raporu.docx`
+- `X-Report-AI: true` veya `false`
+
+| Kod | `error.code` | Ne zaman |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Giriş yapılmamış |
+| 403 | `PROJECT_ACCESS_DENIED` | Proje üyesi değil |
+| 403 | `FORBIDDEN` | Üye ama projenin yöneticisi değil |
+| 404 | `SPRINT_NOT_FOUND` | Sprint yok |
+| 422 | `VALIDATION_ERROR` | Toplantı sayısı veya tipi hatalı, geçersiz tarih, boş ya da proje dışı katılımcı, çok uzun not |
+| 429 | `RATE_LIMITED` | Dakikalık yapay zekâ istek sınırı aşıldı |
+
 ---
 
 ## 12. Akıllı özellikler
@@ -1276,6 +1359,6 @@ Bu işler uç nokta değildir; backend'de APScheduler ile zamanlanmış görev o
 | 7 | `risk_level` hesaplaması, `GET /projects/{id}/risks`, `GET /me/today`, `GET /projects/{id}/workload`, `PATCH /projects/{id}/members/{user_id}` (kapasite), kapasite kontrolü (6.6), LLM servis katmanı, `POST /ai/tasks/{id}/suggest-points` (basit hali) | Sena Gül Kara, Emre Kaan Şensoy |
 | 8 | `PATCH /auth/me`, `PUT /auth/me/avatar`, `POST /auth/password/forgot`, `POST /auth/password/reset`, teknik rol (5.11), `POST /tasks/{id}/approve`, `POST /tasks/{id}/reject`, görev filtreleri (6.1), `GET/PATCH /notifications/preferences`, hatırlatma işleri, yedek LLM servisi | Esra Musul, Emre Kaan Şensoy, Salih Bilgin, Sena Gül Kara |
 | 9 | `GET /projects/{id}/reports/export`, `POST/DELETE /tasks/{id}/dependencies`, iş yükü önerileri, `POST /ai/projects/{id}/extract-tasks`, `POST /ai/tasks/{id}/suggest-subtasks`, `POST /ai/projects/{id}/weekly-summary`, `POST /ai/tasks/{id}/summarize-comments`, haftalık özet e-postası, tema | Salih Bilgin, Emre Kaan Şensoy, Sena Gül Kara |
-| 10 | `POST /ai/projects/{id}/chat` (zaman kalırsa) | Sena Gül Kara |
+| 10 | `POST /ai/projects/{id}/chat` (zaman kalırsa), `GET /sprints/{id}/report/defaults`, `POST /sprints/{id}/report` | Sena Gül Kara |
 
 Tüm fonksiyonel gereksinimler (FR-001 – FR-086) en az bir uç noktaya veya arka plan işine karşılık gelir. Bu tablo planı gösterir; hangi uç noktaların henüz yazılmadığı 1.7'de listelidir.

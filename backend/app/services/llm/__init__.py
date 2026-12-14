@@ -12,6 +12,7 @@ from app.services.llm.service import (
     build_llm_service,
     get_llm_rate_limiter,
     get_llm_service,
+    get_sprint_report_llm_service,
     parse_json_response,
 )
 
@@ -26,6 +27,7 @@ __all__ = [
     "build_llm_service",
     "get_llm_rate_limiter",
     "get_llm_service",
+    "get_sprint_report_llm_service",
     "parse_json_response",
     "system_prompt",
     "user_data",

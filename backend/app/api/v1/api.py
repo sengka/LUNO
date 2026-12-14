@@ -8,6 +8,7 @@ from app.api.v1.labels import router as labels_router
 from app.api.v1.comments import router as comments_router
 from app.api.v1.files import router as files_router
 from app.api.v1.sprints import router as sprints_router
+from app.api.v1.sprint_reports import router as sprint_reports_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.reports import router as reports_router
 from app.api.v1.notifications import router as notifications_router
@@ -25,6 +26,7 @@ api_router.include_router(labels_router)
 api_router.include_router(comments_router)
 api_router.include_router(files_router)
 api_router.include_router(sprints_router)
+api_router.include_router(sprint_reports_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(reports_router)
 api_router.include_router(notifications_router)

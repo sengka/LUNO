@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile,
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_project_member
+from app.api.deps import get_current_user, get_membership, get_project_member, is_project_admin
 from app.core.exceptions import (
     FileNotFoundException,
     FileTooLargeException,
@@ -24,7 +24,7 @@ from app.models.comment import Comment
 from app.models.file import ProjectFile
 from app.models.project_member import ProjectMember
 from app.models.task import Task
-from app.models.user import SystemRole, User
+from app.models.user import User
 from app.schemas.file import FileListResponse, FileResponse
 from app.schemas.project import UserSummary
 from app.services.file_validation import MAX_FILE_SIZE, clean_filename, detect_mime_type
@@ -229,12 +229,12 @@ def delete_file(
 ):
     """
     Dosyayı depodan ve veritabanından siler; dosyanın yorumları da silinir (FR-049).
-    Erişim: dosyayı yükleyen kişi veya projenin Yöneticisi (YONETICI rolünde ve üye).
+    Erişim: dosyayı yükleyen kişi veya projenin yöneticisi (#388).
     Hatalar: 404 FILE_NOT_FOUND, 403 PROJECT_ACCESS_DENIED (üye değil), 403 FORBIDDEN (yetkisiz).
     """
     f = _get_file_for_member(db, file_id, current_user)
     is_uploader = f.uploaded_by_id == current_user.id
-    is_admin = current_user.role == SystemRole.YONETICI.value
+    is_admin = is_project_admin(get_membership(db, f.project_id, current_user.id))
     if not (is_uploader or is_admin):
         raise ForbiddenException("Bu dosyayı yalnızca yükleyen kişi veya Yönetici silebilir.")
 

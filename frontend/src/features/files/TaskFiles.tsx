@@ -25,6 +25,7 @@ export function TaskFiles({ task }: { task: Task }) {
   // Dosya listesi, görev detayındaki ve Kanban kartındaki dosya sayısı güncellensin
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: fileKeys.task(task.id) })
+    void queryClient.invalidateQueries({ queryKey: fileKeys.project(task.project_id) })
     void queryClient.invalidateQueries({ queryKey: taskKeys.detail(task.id) })
     void queryClient.invalidateQueries({ queryKey: taskKeys.board(task.project_id) })
   }

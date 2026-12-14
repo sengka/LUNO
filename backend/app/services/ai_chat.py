@@ -16,12 +16,12 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.enums import RISK_LEVEL_ORDER, TaskStatus
+from app.models.enums import RISK_LEVEL_ORDER, ProjectRole, TaskStatus
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.sprint import Sprint
 from app.models.task import Task
-from app.models.user import SystemRole, User
+from app.models.user import User
 from app.schemas.ai import CHAT_HISTORY_USED, ChatHistoryItem, ProposedAction, ProposedActionLLM
 from app.schemas.task import TaskCreateRequest
 from app.services.ai_summaries import STATUS_LABELS
@@ -70,7 +70,7 @@ def build_project_context(db: Session, project: Project, today: date, max_chars:
 
     lines.append(f"Üyeler ({len(members)}):")
     for user, membership in members:
-        role = "Yönetici" if user.role == SystemRole.YONETICI.value else "Ekip Üyesi"
+        role = "Yönetici" if membership.project_role == ProjectRole.YONETICI.value else "Ekip Üyesi"
         technical = f", teknik rol: {membership.technical_role}" if membership.technical_role else ""
         lines.append(f"- {user.full_name} (id {user.id}, {role}{technical})")
 
@@ -160,7 +160,7 @@ def chat_user_text(db: Session, project: Project, today: date, history: list[Cha
 # --- Önerilen işlemin doğrulanması (FR-086) ---------------------------------------------------
 
 def sanitize_action(
-    action: Optional[ProposedActionLLM], user: User, project: Project, member_ids: set[int], today: date
+    action: Optional[ProposedActionLLM], is_admin: bool, project: Project, member_ids: set[int], today: date
 ) -> Optional[ProposedAction]:
     """Modelin önerisini doğrular; uymayan öneri atılır (None). İşlem burada yapılmaz.
 
@@ -169,8 +169,8 @@ def sanitize_action(
     """
     if action is None:
         return None
-    if user.role != SystemRole.YONETICI.value:
-        return None  # Ekip Üyesi ana görev oluşturamaz (6.2); öneri yalnızca Yöneticiye
+    if not is_admin:
+        return None  # Ekip Üyesi ana görev oluşturamaz (6.2); öneri yalnızca proje yöneticisine (#388)
     if action.type.strip().upper() != "CREATE_TASK":
         return None
 

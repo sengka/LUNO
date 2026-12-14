@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { MinusIcon, RotateCcwIcon, SendIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useAuth } from '@/features/auth/auth-context'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 import { notificationsApi } from '@/features/notifications/api'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -48,7 +48,6 @@ function errorKind(failure: unknown) {
 // US-054 · Mockup: docs/tasarim/mockup/ekran-chatbot.png, chatbot-*.png
 // Proje verisi hakkında soru sorulur; veri değiştiren öneri yalnızca onaylanırsa uygulanır (FR-086).
 export function ProjectChatbot() {
-  const { isAdmin } = useAuth()
   const routeMatch = useMatch('/projeler/:projectId/*')
   const routeProjectId = Number(routeMatch?.params.projectId)
   const [open, setOpen] = useState(false)
@@ -71,6 +70,8 @@ export function ProjectChatbot() {
       ? routeProjectId
       : (chosenProject ?? projectList[0]?.id ?? null)
   const messages = projectId === null ? [] : (conversations[projectId] ?? [])
+  // #388: görev oluşturma öneri kartı yalnızca bu projenin yöneticisine gösterilir
+  const isProjectAdmin = useIsProjectAdmin(projectId)
 
   const append = (id: number, message: ChatMessage) =>
     setConversations((current) => ({ ...current, [id]: [...(current[id] ?? []), message] }))
@@ -89,8 +90,8 @@ export function ProjectChatbot() {
       append(project, createMessage({
         role: 'assistant',
         content: data.reply,
-        // Sözleşme 13.7: öneri yalnızca yöneticiye gelir; yine de yalnızca yöneticiye gösterilir
-        ...(isAdmin && data.proposed_action ? { action: data.proposed_action, actionState: 'open' as const } : {}),
+        // Sözleşme 13.7 (#388): öneri yalnızca proje yöneticisine gelir; yine de yalnızca ona gösterilir
+        ...(isProjectAdmin && data.proposed_action ? { action: data.proposed_action, actionState: 'open' as const } : {}),
       })),
     onError: (failure, { project, text }) =>
       append(project, createMessage({ role: 'assistant', content: '', error: { failure, retryText: text } })),
@@ -148,7 +149,7 @@ export function ProjectChatbot() {
         <section
           role="dialog"
           aria-label="Luno proje asistanı"
-          className="fixed right-4 bottom-28 z-40 flex h-[min(620px,calc(100dvh-9rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-xl"
+          className="fixed right-4 bottom-28 z-40 flex h-[min(620px,calc(100dvh-9rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl bg-card shadow-sm shadow-xl"
         >
           <header className="flex items-center gap-3 border-b px-4 py-3">
             <img src={mascot} alt="" className="size-13 rounded-full bg-secondary object-contain p-0.5" />

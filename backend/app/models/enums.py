@@ -6,6 +6,13 @@ Sistem rolü (SystemRole) app/models/user.py içinde tanımlıdır.
 import enum
 
 
+class ProjectRole(str, enum.Enum):
+    """Kişinin bir projedeki rolü (#388). Sistem rolünden (SystemRole) bağımsızdır."""
+
+    YONETICI = "YONETICI"
+    EKIP_UYESI = "EKIP_UYESI"
+
+
 class TaskStatus(str, enum.Enum):
     ONAY_BEKLIYOR = "ONAY_BEKLIYOR"
     REDDEDILDI = "REDDEDILDI"

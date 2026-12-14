@@ -8,10 +8,12 @@ import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { filesApi } from './api'
 import type { ProjectFile } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 // US-035 · Mockup: docs/tasarim/mockup/dosyalar.png ("Dosyayı silmek istediğine emin misin?")
 export function FileDeleteButton({ file, onDeleted }: { file: ProjectFile; onDeleted: () => void }) {
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(file.project_id)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const deletion = useMutation({
@@ -34,8 +36,8 @@ export function FileDeleteButton({ file, onDeleted }: { file: ProjectFile; onDel
     },
   })
 
-  // FR-049: Dosyayı yalnızca yükleyen kişi veya yönetici silebilir
-  if (!isAdmin && file.uploaded_by.id !== user?.id) return null
+  // FR-049 (#388): Dosyayı yalnızca yükleyen kişi veya proje yöneticisi silebilir
+  if (!isProjectAdmin && file.uploaded_by.id !== user?.id) return null
 
   return (
     <>

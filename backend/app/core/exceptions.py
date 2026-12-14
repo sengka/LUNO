@@ -111,6 +111,14 @@ class CannotRemoveSelfException(CustomAPIException):
             message=message
         )
 
+class LastProjectAdminException(CustomAPIException):
+    def __init__(self, message: str = "Projenin en az bir yöneticisi olmalı."):
+        super().__init__(
+            status_code=400,
+            code="LAST_PROJECT_ADMIN",
+            message=message
+        )
+
 class InviteInvalidException(CustomAPIException):
     def __init__(self, message: str = "Davet bağlantısı geçersiz veya süresi dolmuş."):
         super().__init__(

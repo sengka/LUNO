@@ -1,3 +1,5 @@
+import type { Role } from '@/types/api'
+
 export interface Project {
   id: number
   name: string
@@ -13,6 +15,8 @@ export interface Project {
   } | null
   created_at: string
   updated_at: string
+  // Giriş yapan kullanıcının bu projedeki rolü (#388); yetki buna göre belirlenir
+  my_role: Role | null
 }
 
 export interface UpdateProjectInput {

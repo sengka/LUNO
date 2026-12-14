@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { RefreshCwIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-context'
 import { aiApi } from './api'
 import { AiError, AiLoading, AiNotice } from './AiSuggestionCard'
 import { PROVIDER_LABELS } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 function formatShortDate(value: string) {
   const date = new Date(`${value}T00:00:00`)
@@ -16,16 +16,16 @@ function formatShortDate(value: string) {
   }).format(date)
 }
 
-// US-053 / FR-081 (sözleşme 13.5): Haftalık proje özeti (yalnızca yönetici)
+// US-053 / FR-081 (sözleşme 13.5): Haftalık proje özeti (yalnızca proje yöneticisi, #388)
 export function ProjectWeeklySummary({ projectId }: { projectId: number }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(projectId)
 
   const summary = useMutation({
     mutationFn: () => aiApi.weeklySummary(projectId),
     meta: { skipForbiddenToast: true },
   })
 
-  if (!isAdmin) return null
+  if (!isProjectAdmin) return null
 
   return (
     <section aria-label="Haftalık proje özeti" className="grid gap-3">
@@ -43,7 +43,7 @@ export function ProjectWeeklySummary({ projectId }: { projectId: number }) {
       {summary.isSuccess && (
         <>
           <AiNotice />
-          <article className="grid gap-3 rounded-xl border bg-card p-5">
+          <article className="grid gap-3 rounded-2xl bg-card shadow-sm p-5">
             <header className="flex flex-wrap items-start justify-between gap-3">
               <div className="grid gap-0.5">
                 <h3 className="font-semibold text-brand">Haftalık proje özeti</h3>

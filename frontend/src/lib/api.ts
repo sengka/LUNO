@@ -3,6 +3,16 @@ import { getToken } from '@/lib/token'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1'
 
+// Backend'in döndürdüğü "/api/v1/..." gibi kök-göreli dosya yollarını (ör. avatar_url)
+// backend adresine göre tamamlar. Aksi halde tarayıcı bunları frontend adresine göre
+// çözer ve canlıda resim yüklenmez.
+export function apiAssetUrl(url: string): string {
+  if (!url.startsWith('/') || url.startsWith('//')) return url
+  // VITE_API_URL göreliyse ("/api/v1") aynı sitedeyiz; yol zaten doğru çözülür.
+  if (!/^https?:\/\//.test(API_URL)) return url
+  return new URL(url, API_URL).toString()
+}
+
 // Backend'in ortak hata formatını (sözleşme 1.5) taşıyan hata sınıfı
 export class ApiError extends Error {
   status: number
@@ -82,12 +92,19 @@ async function request<T>(method: Method, path: string, body?: unknown, options?
 }
 
 // multipart/form-data yükleme. fetch yükleme ilerlemesini vermediği için XMLHttpRequest kullanılır.
-function upload<T>(path: string, formData: FormData, onProgress?: (percent: number) => void): Promise<T> {
+// FormData (dosya) gönderir. JSON'a çevrilmez; Content-Type'ı tarayıcı sınır (boundary) ile ekler.
+// Varsayılan POST; profil fotoğrafı gibi PUT bekleyen uçlar için method verilir (#400).
+function upload<T>(
+  path: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<T> {
   const headers = authHeaders()
 
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_URL}${path}`)
+    xhr.open(method, `${API_URL}${path}`)
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
 
     xhr.upload.onprogress = (event) => {
@@ -120,13 +137,25 @@ function filenameFromHeader(header: string | null) {
   return plain ? plain[1] : null
 }
 
-// Token gerektiren dosyayı indirip tarayıcıya kaydettirir (düz bağlantı Authorization başlığı gönderemez)
-async function download(path: string, fallbackName: string, expected?: { contentType: string; extension: string }) {
+// Token gerektiren dosyayı indirip tarayıcıya kaydettirir (düz bağlantı Authorization başlığı gönderemez).
+// Varsayılan GET; sprint raporu gibi gövdeli istekler için method: 'POST' ve body verilir.
+// Cevap başlıklarını döndürür (ör. X-Report-AI); başlık backend'de CORS ile açılmış olmalıdır.
+async function download(
+  path: string,
+  fallbackName: string,
+  expected?: { contentType: string; extension: string },
+  init?: { method?: 'GET' | 'POST'; body?: unknown },
+): Promise<Headers> {
   const headers = authHeaders()
+  if (init?.body !== undefined) headers['Content-Type'] = 'application/json'
 
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, { headers })
+    response = await fetch(`${API_URL}${path}`, {
+      method: init?.method ?? 'GET',
+      headers,
+      body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    })
   } catch {
     throw networkError()
   }
@@ -162,6 +191,7 @@ async function download(path: string, fallbackName: string, expected?: { content
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+  return response.headers
 }
 
 export const api = {

@@ -4,13 +4,13 @@ import { SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAuth } from '@/features/auth/auth-context'
 import { taskKeys, tasksApi } from '@/features/tasks/api'
 import type { Task } from '@/features/tasks/types'
 import { ApiError } from '@/lib/api'
 import { aiApi } from './api'
 import { AiError, AiLoading, AiNotice, AiSuggestionCard } from './AiSuggestionCard'
 import type { LLMProvider } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 interface Draft {
   key: number
@@ -21,7 +21,7 @@ interface Draft {
 // US-052 (alt görev önerisi, sözleşme 13.3) ortak öneri kartıyla (US-026)
 // Onaylanan öneri normal alt görev uç noktasıyla (6.10) kaydedilir; LLM hiçbir şey yazmaz (FR-078)
 export function TaskSubtaskSuggestions({ task }: { task: Task }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const queryClient = useQueryClient()
   const [provider, setProvider] = useState<LLMProvider>('groq')
   const [drafts, setDrafts] = useState<Draft[] | null>(null)
@@ -58,8 +58,8 @@ export function TaskSubtaskSuggestions({ task }: { task: Task }) {
     suggestion.mutate()
   }
 
-  // Sözleşme 13.3: yalnızca yönetici; alt görevin alt görevi olamaz (6.10)
-  if (!isAdmin || task.parent_id !== null) return null
+  // Sözleşme 13.3 (#388): yalnızca proje yöneticisi; alt görevin alt görevi olamaz (6.10)
+  if (!isProjectAdmin || task.parent_id !== null) return null
 
   const showButton = suggestion.isIdle || (suggestion.isSuccess && drafts?.length === 0)
 

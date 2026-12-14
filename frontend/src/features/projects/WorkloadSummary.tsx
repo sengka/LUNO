@@ -19,7 +19,7 @@ export function WorkloadSummary({ projectId }: { projectId: number }) {
     retry: false,
   })
 
-  return <section aria-labelledby="workload-title" className="grid gap-3 rounded-xl border bg-card p-5">
+  return <section aria-labelledby="workload-title" className="grid gap-3 rounded-2xl bg-card shadow-sm p-5">
     <h2 id="workload-title" className="text-xl font-semibold text-brand">Proje iş yükü</h2>
     {query.isPending && <p role="status">İş yükü yükleniyor…</p>}
     {query.isError && <TimelineError error={query.error} fetching={query.isFetching} retry={() => void query.refetch()} />}

@@ -18,7 +18,7 @@ export function AccessDenied({
   backLabel = 'Kontrol paneline dön',
 }: AccessDeniedProps) {
   return (
-    <div className="grid justify-items-center gap-3 rounded-xl border bg-card px-6 py-16 text-center">
+    <div className="grid justify-items-center gap-3 rounded-2xl bg-card shadow-sm px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
         <ShieldAlertIcon className="size-6" />
       </span>

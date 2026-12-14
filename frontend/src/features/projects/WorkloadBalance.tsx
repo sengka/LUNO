@@ -148,7 +148,7 @@ export function WorkloadBalance({ projectId }: { projectId: number }) {
 
 function CapacityChart({ members, over }: { members: WorkloadMember[]; over: WorkloadMember[] }) {
   return (
-    <section aria-labelledby="capacity-chart-title" className="grid content-start gap-4 rounded-2xl border bg-card p-5">
+    <section aria-labelledby="capacity-chart-title" className="grid content-start gap-4 rounded-2xl bg-card shadow-sm p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 id="capacity-chart-title" className="text-lg font-semibold">
@@ -291,7 +291,7 @@ function SuggestionPanel({
   }
 
   return (
-    <section aria-labelledby="workload-suggestion-title" className="grid content-start gap-5 rounded-2xl border bg-card p-5">
+    <section aria-labelledby="workload-suggestion-title" className="grid content-start gap-5 rounded-2xl bg-card shadow-sm p-5">
       <div className="flex items-center gap-4 rounded-xl bg-secondary p-4">
         <img src={happyMascot} alt="" className="size-24 shrink-0 object-contain" />
         <div>

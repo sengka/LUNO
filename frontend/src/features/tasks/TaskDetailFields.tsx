@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { UserAvatar } from '@/components/UserAvatar'
 import { useAuth } from '@/features/auth/auth-context'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 import { ApiError } from '@/lib/api'
 import { taskKeys, tasksApi } from './api'
 import { AssigneeSelect } from './AssigneeSelect'
@@ -27,12 +28,13 @@ function useTaskUpdated(task: Task) {
 
 // US-014: Görev durumunu yalnızca atanan kişi veya yönetici değiştirir (FR-033, FR-034)
 export function TaskStatusField({ task }: { task: Task }) {
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const onUpdated = useTaskUpdated(task)
   const [error, setError] = useState<string | null>(null)
 
   const isActive = (BOARD_STATUSES as string[]).includes(task.status)
-  const canChange = isActive && (isAdmin || task.assignee?.id === user?.id)
+  const canChange = isActive && (isProjectAdmin || task.assignee?.id === user?.id)
 
   const mutation = useMutation({
     mutationFn: (status: ActiveTaskStatus) => tasksApi.updateStatus(task.id, status),
@@ -98,7 +100,7 @@ export function TaskStatusField({ task }: { task: Task }) {
 
 // US-012: Yönetici görevi proje üyelerinden birine atar (FR-030)
 export function TaskAssigneeField({ task }: { task: Task }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const onUpdated = useTaskUpdated(task)
   const [error, setError] = useState<string | null>(null)
 
@@ -137,7 +139,7 @@ export function TaskAssigneeField({ task }: { task: Task }) {
         onAssignSuggested={(userId) => mutation.mutate({ assigneeId: userId })}
       />
       <dt className="text-muted-foreground">Sorumlu</dt>
-      {isAdmin ? (
+      {isProjectAdmin ? (
         <dd className="mt-2">
           <AssigneeSelect
             projectId={task.project_id}

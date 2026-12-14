@@ -7,7 +7,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { UserAvatar } from '@/components/UserAvatar'
-import { useAuth } from '@/features/auth/auth-context'
 import { taskKeys } from '@/features/tasks/api'
 import type { Task } from '@/features/tasks/types'
 import { ApiError } from '@/lib/api'
@@ -16,6 +15,8 @@ import { sprintKeys, sprintsApi } from './api'
 import { SprintCreateSheet } from './SprintCreateSheet'
 import { PHASE_LABELS, PHASE_STYLES, formatPercent, formatSprintRange, sprintPhase } from './sprint-utils'
 import type { Sprint } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
+import { SprintReportDialog } from './SprintReportDialog'
 
 const points = (task: Task) => task.story_points ?? 0
 
@@ -28,7 +29,7 @@ function defaultSprint(sprints: Sprint[]) {
 
 // US-040 · Mockup: docs/tasarim/mockup/sprint-planlama.png
 export function SprintPlanning({ projectId }: { projectId: number }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(projectId)
   const queryClient = useQueryClient()
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [targetId, setTargetId] = useState<number | null>(null)
@@ -130,7 +131,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
           <h2 className="text-xl font-semibold text-brand">Sprintler</h2>
           <p className="text-sm text-muted-foreground">Hedefleri belirle, ekibinin kapasitesini planla.</p>
         </div>
-        {isAdmin && (
+        {isProjectAdmin && (
           <SprintCreateSheet
             projectId={projectId}
             onCreated={(sprint) => setSelectedId(sprint.id)}
@@ -148,7 +149,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
         <div className="grid justify-items-center gap-2 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
           <h3 className="font-semibold">Henüz sprint yok</h3>
           <p className="max-w-sm text-sm text-muted-foreground">
-            {isAdmin
+            {isProjectAdmin
               ? 'İlk sprinti oluştur, backlog\'daki görevleri sprinte ekleyerek planlamaya başla.'
               : 'Bir yönetici sprint oluşturduğunda burada görünecek.'}
           </p>
@@ -158,7 +159,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
           sprint={selected}
           tasks={sprintTasksQuery.data?.items}
           loading={sprintTasksQuery.isPending}
-          canEdit={isAdmin}
+          canEdit={isProjectAdmin}
           removingId={removeTask.isPending ? removeTask.variables?.taskId : undefined}
           onRemove={(taskId) => removeTask.mutate({ sprintId: selected.id, taskId })}
         />
@@ -181,7 +182,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
                 onClick={() => setSelectedId(sprint.id)}
                 aria-pressed={selected?.id === sprint.id}
                 className={cn(
-                  'grid gap-2 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
+                  'grid gap-2 rounded-2xl bg-card shadow-sm p-4 text-left transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-ring',
                   selected?.id === sprint.id && 'border-primary bg-secondary/40',
                 )}
               >
@@ -211,8 +212,8 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
             </span>
           </h3>
 
-          <div className="overflow-hidden rounded-xl border bg-card">
-            {isAdmin && checkedTasks.length > 0 && (
+          <div className="overflow-hidden rounded-2xl bg-card shadow-sm">
+            {isProjectAdmin && checkedTasks.length > 0 && (
               <div className="flex items-center justify-between bg-secondary/60 px-4 py-3 text-sm font-medium text-secondary-foreground">
                 <span>{checkedTasks.length} görev seçildi</span>
                 <span>{checkedPoints} puan</span>
@@ -234,10 +235,10 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
                     <label
                       className={cn(
                         'flex items-center gap-3 px-4 py-3',
-                        isAdmin && 'cursor-pointer hover:bg-muted/50',
+                        isProjectAdmin && 'cursor-pointer hover:bg-muted/50',
                       )}
                     >
-                      {isAdmin && (
+                      {isProjectAdmin && (
                         <input
                           type="checkbox"
                           checked={checked.has(task.id)}
@@ -261,7 +262,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
               </ul>
             )}
 
-            {isAdmin && openSprints.length > 0 && backlog.length > 0 && (
+            {isProjectAdmin && openSprints.length > 0 && backlog.length > 0 && (
               <div className="grid gap-3 border-t p-4">
                 <Select value={target ? String(target.id) : undefined} onValueChange={(v) => setTargetId(Number(v))}>
                   <SelectTrigger className="w-full" aria-label="Görevlerin ekleneceği sprint">
@@ -306,7 +307,7 @@ export function SprintPlanning({ projectId }: { projectId: number }) {
           </div>
 
           {/* Sözleşme 11.3: kapasite aşılsa da eklenebilir, önceden uyarılır */}
-          {isAdmin && overCapacity && checkedTasks.length > 0 && target && (
+          {isProjectAdmin && overCapacity && checkedTasks.length > 0 && target && (
             <div role="status" className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
               <div className="grid gap-0.5">
@@ -341,7 +342,7 @@ function SelectedSprintCard({ sprint, tasks, loading, canEdit, removingId, onRem
   const progress = sprint.total_points === 0 ? 0 : Math.min(100, sprint.progress_percent)
 
   return (
-    <section aria-label={`${sprint.name} özeti`} className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6">
+    <section aria-label={`${sprint.name} özeti`} className="grid gap-5 rounded-2xl bg-card shadow-sm p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
           <h3 className="flex items-center gap-2 text-xl font-semibold text-brand">
@@ -352,10 +353,14 @@ function SelectedSprintCard({ sprint, tasks, loading, canEdit, removingId, onRem
           </h3>
           {sprint.goal && <p className="text-sm">{sprint.goal}</p>}
         </div>
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CalendarIcon className="size-4 text-primary" />
-          {formatSprintRange(sprint.start_date, sprint.end_date)}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarIcon className="size-4 text-primary" />
+            {formatSprintRange(sprint.start_date, sprint.end_date)}
+          </span>
+          {/* Sözleşme 11.4 – 11.5: rapor yalnızca proje yöneticisine */}
+          {canEdit && <SprintReportDialog sprint={sprint} />}
+        </div>
       </div>
 
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto]">

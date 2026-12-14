@@ -5,8 +5,15 @@ from datetime import date
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_project_member, require_admin
+from app.api.deps import (
+    get_current_user,
+    get_membership,
+    get_project_member,
+    is_project_admin,
+    require_project_admin,
+)
 from app.core.exceptions import (
+    ForbiddenException,
     InvalidDateRangeException,
     ProjectAccessDeniedException,
     SprintNotFoundException,
@@ -30,18 +37,22 @@ from app.services.sprints import build_sprint_response
 router = APIRouter(tags=["Sprintler"])
 
 
-def _get_sprint_and_check_member(db: Session, sprint_id: int, user_id: int) -> Sprint:
+def _get_sprint_and_check_member(
+    db: Session, sprint_id: int, user_id: int, require_admin: bool = False
+) -> Sprint:
+    """Sprint yoksa 404, kullanıcı projenin üyesi değilse 403 PROJECT_ACCESS_DENIED.
+
+    require_admin=True ise üye proje yöneticisi de olmalı, değilse 403 FORBIDDEN (#388).
+    """
     sprint = db.query(Sprint).filter(Sprint.id == sprint_id).first()
     if sprint is None:
         raise SprintNotFoundException()
 
-    is_member = (
-        db.query(ProjectMember)
-        .filter(ProjectMember.project_id == sprint.project_id, ProjectMember.user_id == user_id)
-        .first()
-    )
-    if is_member is None:
+    member = get_membership(db, sprint.project_id, user_id)
+    if member is None:
         raise ProjectAccessDeniedException()
+    if require_admin and not is_project_admin(member):
+        raise ForbiddenException("Bu işlem için yetkiniz yok.")
     return sprint
 
 
@@ -96,8 +107,7 @@ def list_project_sprints(
 def create_sprint(
     project_id: int,
     payload: SprintCreate,
-    _admin: User = Depends(require_admin),
-    _member: ProjectMember = Depends(get_project_member),
+    _member: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db),
 ):
     _check_sprint_dates(db, project_id, payload.start_date, payload.end_date)
@@ -140,10 +150,10 @@ def get_sprint(
 def update_sprint(
     sprint_id: int,
     payload: SprintUpdate,
-    admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    sprint = _get_sprint_and_check_member(db, sprint_id, admin.id)
+    sprint = _get_sprint_and_check_member(db, sprint_id, current_user.id, require_admin=True)
     data = payload.model_dump(exclude_unset=True)
 
     new_start = data.get("start_date", sprint.start_date)
@@ -168,10 +178,10 @@ def update_sprint(
 )
 def delete_sprint(
     sprint_id: int,
-    admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    sprint = _get_sprint_and_check_member(db, sprint_id, admin.id)
+    sprint = _get_sprint_and_check_member(db, sprint_id, current_user.id, require_admin=True)
     db.query(Task).filter(Task.sprint_id == sprint.id).update({Task.sprint_id: None})
     db.delete(sprint)
     db.commit()
@@ -187,10 +197,10 @@ def delete_sprint(
 def add_tasks_to_sprint(
     sprint_id: int,
     payload: SprintTasksAddRequest,
-    admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    sprint = _get_sprint_and_check_member(db, sprint_id, admin.id)
+    sprint = _get_sprint_and_check_member(db, sprint_id, current_user.id, require_admin=True)
     unique_ids = list(dict.fromkeys(payload.task_ids))
 
     tasks = (
@@ -224,10 +234,10 @@ def add_tasks_to_sprint(
 def remove_task_from_sprint(
     sprint_id: int,
     task_id: int,
-    admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    sprint = _get_sprint_and_check_member(db, sprint_id, admin.id)
+    sprint = _get_sprint_and_check_member(db, sprint_id, current_user.id, require_admin=True)
     task = (
         db.query(Task)
         .filter(
