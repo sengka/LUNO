@@ -8,7 +8,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { taskKeys, tasksApi } from './api'
 import { TaskDeleteButton } from './TaskDeleteButton'
@@ -23,6 +22,7 @@ import { TaskFiles } from '@/features/files/TaskFiles'
 
 import { TaskAssigneeField, TaskStatusField } from './TaskDetailFields'
 import { PRIORITY_LABELS } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 
 function formatDate(value: string | null, timestamp = false) {
@@ -38,10 +38,11 @@ function TaskDetailContent() {
   const valid = Number.isSafeInteger(id) && id > 0
   const navigate = useNavigate()
   const location = useLocation()
-  const { isAdmin } = useAuth()
   const [editing, setEditing] = useState(false)
   const query = useQuery({ queryKey: taskKeys.detail(id), queryFn: () => tasksApi.getDetail(id), enabled: valid, retry: false })
   const task = query.data
+  // #388: düzenle/sil proje rolüne bağlı
+  const isProjectAdmin = useIsProjectAdmin(task?.project_id)
   const timelineFrom: unknown = location.state?.timelineFrom
   const backTo = task && typeof timelineFrom === 'string' &&
     [`/projeler/${task.project_id}/takvim`, `/projeler/${task.project_id}/gantt`].includes(timelineFrom)
@@ -81,7 +82,7 @@ function TaskDetailContent() {
                 <h1 className="break-words text-2xl font-semibold text-primary">{task.title}</h1>
                 <p className="mt-2 text-sm text-muted-foreground">{task.created_by?.full_name ?? 'Bilinmeyen kullanıcı'} oluşturdu · {formatDate(task.created_at, true)}</p>
                 <div className="mt-8">
-                  {isAdmin && editing ? <TaskEditForm key={task.id} task={task} onClose={() => setEditing(false)} /> : <>
+                  {isProjectAdmin && editing ? <TaskEditForm key={task.id} task={task} onClose={() => setEditing(false)} /> : <>
                     <h2 className="mb-3 text-lg font-semibold">Açıklama</h2>
                     <p className="whitespace-pre-wrap break-words text-muted-foreground">{task.description || 'Bu görev için açıklama eklenmemiş.'}</p>
                   </>}
@@ -122,7 +123,7 @@ function TaskDetailContent() {
           </div>
           {!error && task && <footer className="flex flex-wrap items-center justify-between gap-4 border-t p-6">
             <p className="text-sm text-muted-foreground">Son güncelleme: {formatDate(task.updated_at, true)}</p>
-            {isAdmin && !editing && <div className="flex gap-2"><Button variant="outline" onClick={() => setEditing(true)}>Düzenle</Button><TaskDeleteButton task={task} /></div>}
+            {isProjectAdmin && !editing && <div className="flex gap-2"><Button variant="outline" onClick={() => setEditing(true)}>Düzenle</Button><TaskDeleteButton task={task} /></div>}
           </footer>}
         </SheetContent>
       </Sheet>

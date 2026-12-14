@@ -3,16 +3,17 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { useAuth } from '@/features/auth/auth-context'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 import { ApiError } from '@/lib/api'
 import { tasksApi, taskKeys } from './api'
 import { TaskDependencies } from './TaskDependencies'
 import type { Task } from './types'
-vi.mock('@/features/auth/auth-context', () => ({ useAuth: vi.fn() }))
+// #388: bağımlılık yönetimi projedeki role bağlı
+vi.mock('@/features/projects/useIsProjectAdmin', () => ({ useIsProjectAdmin: vi.fn() }))
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 const original = { id: 2, project_id: 1, title: 'Bekleyen görev', depends_on: [1], subtask_count: 0 } as Task
 function setup(admin = true) {
-  vi.mocked(useAuth).mockReturnValue({ isAdmin: admin } as ReturnType<typeof useAuth>)
+  vi.mocked(useIsProjectAdmin).mockReturnValue(admin)
   let stored = { ...original }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   client.setQueryDefaults(['tasks', 'gantt', 1], { gcTime: Infinity })

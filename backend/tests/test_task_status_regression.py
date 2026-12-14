@@ -160,7 +160,11 @@ def test_removed_member_old_token_cannot_update(client, db_session, status_case)
 
 def test_demoted_admin_old_token_cannot_update_others_task(client, db_session, status_case):
     case = status_case
-    case["users"]["admin"].role = "EKIP_UYESI"
+    # #388: yetkiyi proje rolü belirler; yöneticinin proje rolü düşürülür.
+    membership = db_session.query(ProjectMember).filter_by(
+        project_id=case["task"].project_id, user_id=case["users"]["admin"].id
+    ).one()
+    membership.project_role = "EKIP_UYESI"
     db_session.commit()
     before = snapshot(db_session, case["task"])
     result = client.patch(case["url"], headers=case["headers"]["admin"], json={"status": "DONE"})

@@ -13,6 +13,7 @@ Kurallar (13.1):
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_membership, is_project_admin
 from app.api.ai_deps import (
     AIProjectContext,
     AITaskContext,
@@ -83,7 +84,7 @@ def suggest_story_points(
 ):
     """
     Görev başlığı ve açıklamasına göre efor puanı önerir (US-052, FR-080, sözleşme 13.4).
-    Erişim: Yönetici = sistem rolü YONETICI ve görevin projesinin üyesi (1.2).
+    Erişim: görevin projesinin yöneticisi (1.2, #388).
     - Yönetici değilse 403 FORBIDDEN
     - Görev yoksa 404 TASK_NOT_FOUND
     - Proje üyesi değilse 403 PROJECT_ACCESS_DENIED
@@ -352,5 +353,11 @@ def project_chat(
     return ChatResponse(
         provider=result.provider,
         reply=result.data.reply,
-        proposed_action=sanitize_action(result.data.proposed_action, ctx.user, ctx.project, member_ids, today),
+        proposed_action=sanitize_action(
+            result.data.proposed_action,
+            is_project_admin(get_membership(db, ctx.project.id, ctx.user.id)),
+            ctx.project,
+            member_ids,
+            today,
+        ),
     )

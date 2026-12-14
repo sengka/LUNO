@@ -5,10 +5,10 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { taskKeys, tasksApi } from './api'
 import type { Task } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 function failureMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -22,7 +22,7 @@ function failureMessage(error: unknown) {
 }
 
 export function TaskDependencies({ task }: { task: Task }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const client = useQueryClient()
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
@@ -40,7 +40,7 @@ export function TaskDependencies({ task }: { task: Task }) {
   const candidates = useQuery({
     queryKey: ['tasks', 'dependency-candidates', task.project_id, term, parent, page],
     queryFn: ({ signal }) => tasksApi.dependencyCandidates(task.project_id, term, parent, page, signal),
-    enabled: isAdmin && search.trim() === term,
+    enabled: isProjectAdmin && search.trim() === term,
     retry: false,
   })
   const mutation = useMutation({
@@ -67,10 +67,10 @@ export function TaskDependencies({ task }: { task: Task }) {
         <Link className="min-w-0 break-words text-brand underline" to={`/gorevler/${id}`}>#{id} · {dependencies[index].data?.title ?? 'Görev'}</Link>
         {dependencies[index].isPending && <span role="status">Görev yükleniyor…</span>}
         {dependencies[index].isError && <div><p role="alert">Bağımlı görev bilgileri alınamadı.</p><Button variant="outline" onClick={() => void dependencies[index].refetch()}>#{id} bilgisini tekrar yükle</Button></div>}
-        {isAdmin && <Button className="ml-auto" size="sm" variant="outline" disabled={mutation.isPending} aria-label={`#${id} bağımlılığını kaldır`} onClick={() => mutation.mutate({ id, remove: true })}>Kaldır</Button>}
+        {isProjectAdmin && <Button className="ml-auto" size="sm" variant="outline" disabled={mutation.isPending} aria-label={`#${id} bağımlılığını kaldır`} onClick={() => mutation.mutate({ id, remove: true })}>Kaldır</Button>}
       </li>)}
     </ul>
-    {!isAdmin ? <p className="text-sm text-muted-foreground">Bağımlılıkları yalnız proje üyesi yöneticiler değiştirebilir.</p> : <>
+    {!isProjectAdmin ? <p className="text-sm text-muted-foreground">Bağımlılıkları yalnızca proje yöneticileri değiştirebilir.</p> : <>
       <h3 className="text-sm font-medium">Bağımlılık ekle</h3>
       {parent !== null && <div className="flex flex-wrap items-center gap-2"><p>#{parent} alt görevleri</p><Button variant="outline" disabled={mutation.isPending} onClick={() => chooseParent(null)}>Ana görevlere dön</Button></div>}
       <label className="text-sm">Bağımlılık için görev ara<Input type="search" className="mt-1" value={search} disabled={mutation.isPending} placeholder="Aynı projede görev adı…" onChange={event => { setSearch(event.target.value); setSelected(''); mutation.reset() }} /></label>

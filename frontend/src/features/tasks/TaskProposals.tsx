@@ -23,6 +23,7 @@ import {
   type TaskPriority,
 } from './types'
 import { useProposals } from './use-proposals'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 const REASON_LIMIT = 500
 const selectClass = 'h-9 w-full rounded-md border bg-background px-3 text-sm'
@@ -39,7 +40,8 @@ function proposalMeta(task: Task) {
 // US-030 (öneri durumu) ve US-031 (yöneticinin kararı) · sözleşme 6.2, 6.8, 6.9
 // Mockup: docs/tasarim/mockup/gorev-onerme-onaylama.png
 export function TaskProposals({ projectId }: { projectId: number }) {
-  const { user, isAdmin } = useAuth()
+  const { user } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(projectId)
   const queryClient = useQueryClient()
   const proposals = useProposals(projectId)
 
@@ -94,7 +96,7 @@ export function TaskProposals({ projectId }: { projectId: number }) {
   }
 
   // Ekip üyesi yalnızca kendi önerilerini görür
-  const visible = isAdmin ? proposals.data.items : proposals.data.items.filter((task) => task.created_by?.id === user?.id)
+  const visible = isProjectAdmin ? proposals.data.items : proposals.data.items.filter((task) => task.created_by?.id === user?.id)
   const pending = visible.filter((task) => task.status === 'ONAY_BEKLIYOR')
   const rejected = visible.filter((task) => task.status === 'REDDEDILDI')
   const busyId = approve.isPending
@@ -107,13 +109,13 @@ export function TaskProposals({ projectId }: { projectId: number }) {
     <section aria-labelledby="proposals-title" className="grid gap-4">
       <div>
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {isAdmin ? 'Yönetici görünümü' : 'Ekip üyesi görünümü'}
+          {isProjectAdmin ? 'Yönetici görünümü' : 'Ekip üyesi görünümü'}
         </p>
         <h3 id="proposals-title" className="text-lg font-semibold text-brand">
-          {isAdmin ? 'Onay bekleyen görevler' : 'Önerilerim'}
+          {isProjectAdmin ? 'Onay bekleyen görevler' : 'Önerilerim'}
         </h3>
         <p className="text-sm text-muted-foreground">
-          {isAdmin
+          {isProjectAdmin
             ? 'Ekip üyelerinin önerdiği görevler. Onaylananlar Kanban panosuna eklenir.'
             : 'Önerdiğin görevler yönetici karar verene kadar burada bekler.'}
         </p>
@@ -122,7 +124,7 @@ export function TaskProposals({ projectId }: { projectId: number }) {
       {pending.length === 0 ? (
         <p className="flex items-center gap-2 rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
           <InboxIcon className="size-4" />
-          {isAdmin ? 'Onay bekleyen öneri yok.' : 'Onay bekleyen önerin yok.'}
+          {isProjectAdmin ? 'Onay bekleyen öneri yok.' : 'Onay bekleyen önerin yok.'}
         </p>
       ) : (
         <ul className="grid gap-3">
@@ -130,7 +132,7 @@ export function TaskProposals({ projectId }: { projectId: number }) {
             <ProposalCard
               key={task.id}
               task={task}
-              canDecide={isAdmin}
+              canDecide={isProjectAdmin}
               busy={busyId === task.id}
               onApprove={(changes) => approve.mutate({ task, changes })}
               onReject={(reason) => reject.mutate({ task, reason })}

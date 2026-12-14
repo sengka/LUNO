@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import String, cast, func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_project_member, require_admin
+from app.api.deps import require_project_admin
 from app.core.exceptions import SprintNotFoundException
 from app.database import get_db
 from app.models.enums import ACTIVE_TASK_STATUSES, TaskStatus
@@ -37,8 +37,7 @@ router = APIRouter(tags=["Raporlar"])
 def get_members_report(
     project_id: int,
     sprint_id: Optional[int] = Query(default=None),
-    _admin: User = Depends(require_admin),
-    _member: ProjectMember = Depends(get_project_member),
+    _member: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db),
 ):
     if sprint_id is not None:
@@ -128,8 +127,7 @@ def get_period_report(
     project_id: int,
     period: Literal["DAILY", "WEEKLY", "MONTHLY"] = Query(default="WEEKLY"),
     target_date: Optional[date] = Query(default=None, alias="date"),
-    _admin: User = Depends(require_admin),
-    _member: ProjectMember = Depends(get_project_member),
+    _member: ProjectMember = Depends(require_project_admin),
     db: Session = Depends(get_db),
 ):
     ref_date = target_date or today_utc()

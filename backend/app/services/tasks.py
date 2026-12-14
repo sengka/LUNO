@@ -16,12 +16,12 @@ from app.core.exceptions import (
     InvalidDateRangeException,
     NestedSubtaskNotAllowedException,
 )
-from app.models.enums import NotificationType, Priority, TaskStatus
+from app.models.enums import NotificationType, Priority, ProjectRole, TaskStatus
 from app.models.label import Label
 from app.models.notification import Notification
 from app.models.project_member import ProjectMember
 from app.models.task import Task
-from app.models.user import SystemRole, User
+from app.models.user import User
 from app.schemas.task import TaskCreateRequest
 from app.services.capacity import ensure_assignment_capacity
 from app.services.ordering import next_position
@@ -66,7 +66,7 @@ def create_task(
     Kurallar:
     - Alt görevin alt görevi olamaz: 400 NESTED_SUBTASK_NOT_ALLOWED (6.10).
     - Teslim tarihi başlangıçtan önce olamaz: 400 INVALID_DATE_RANGE (FR-025).
-    - Yönetici oluşturursa durum TODO; ekip üyesi oluşturursa ONAY_BEKLIYOR ve
+    - Proje yöneticisi oluşturursa durum TODO; ekip üyesi oluşturursa ONAY_BEKLIYOR ve
       assignee_id yok sayılır (FR-026).
     - Atanan kişi projenin üyesi olmalı: 400 ASSIGNEE_NOT_MEMBER.
     - Etiketler aynı projeye ait olmalı: 422 VALIDATION_ERROR (FR-037).
@@ -82,7 +82,16 @@ def create_task(
     if data.start_date and data.due_date and data.due_date < data.start_date:
         raise InvalidDateRangeException("Teslim tarihi başlangıç tarihinden önce olamaz.")
 
-    is_admin = current_user.role == SystemRole.YONETICI.value
+    # Proje rolü belirler (#388): projenin yöneticisi doğrudan TODO görev açar.
+    creator_member = (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    is_admin = (
+        creator_member is not None
+        and creator_member.project_role == ProjectRole.YONETICI.value
+    )
     assignee_id = data.assignee_id if is_admin else None
     if assignee_id is not None and not _is_member(db, project_id, assignee_id):
         raise AssigneeNotMemberException()
@@ -151,7 +160,7 @@ def create_task(
             .join(ProjectMember, ProjectMember.user_id == User.id)
             .filter(
                 ProjectMember.project_id == project_id,
-                User.role == SystemRole.YONETICI.value,
+                ProjectMember.project_role == ProjectRole.YONETICI.value,
             )
             .all()
         )

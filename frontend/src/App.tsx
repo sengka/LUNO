@@ -15,6 +15,7 @@ import { HomePage } from '@/pages/HomePage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { InviteAcceptPage } from '@/features/projects/InviteAcceptPage'
+import { ProjectAdminRoute } from '@/features/projects/ProjectAdminRoute'
 import { TaskDetailPage } from '@/features/tasks/TaskDetailPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 
@@ -42,8 +43,13 @@ export default function App() {
           <Route path="/bildirimler" element={<NotificationsPage />} />
           <Route path="/profil" element={<ProfilePage />} />
 
-          <Route element={<AdminRoute />}>
+          {/* #388: raporlar proje rolüne göre korunur */}
+          <Route element={<ProjectAdminRoute />}>
             <Route path="/projeler/:projectId/raporlar" element={<ReportsPage />} />
+          </Route>
+
+          {/* Sistem rolü yalnızca Kullanıcılar sayfası için */}
+          <Route element={<AdminRoute />}>
             <Route path="/kullanicilar" element={<UsersPage />} />
           </Route>
         </Route>

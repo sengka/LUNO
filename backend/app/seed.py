@@ -141,17 +141,19 @@ def seed(db) -> None:
     )
     db.add_all([mobil, web])
 
-    for _, email, _, technical_role, capacity in USERS:
+    # Proje rolü (#388): örnek veride sistem yöneticileri projelerinde de yöneticidir.
+    for _, email, role, technical_role, capacity in USERS:
         db.add(
             ProjectMember(
                 project=mobil,
                 user=users[email.split("@")[0]],
+                project_role=role.value,
                 technical_role=technical_role,
                 capacity_points=capacity,
             )
         )
     for key in ("aybuke", "gizem", "mehmet"):
-        db.add(ProjectMember(project=web, user=users[key]))
+        db.add(ProjectMember(project=web, user=users[key], project_role=users[key].role))
 
     # Davet bağlantısı örnekleri (US-010, sözleşme 5.8 / 5.9).
     now = datetime.now(timezone.utc)
@@ -283,7 +285,7 @@ def seed_load_test(db) -> None:
     )
     db.add(project)
     for user in users:
-        db.add(ProjectMember(project=project, user=user, capacity_points=21))
+        db.add(ProjectMember(project=project, user=user, project_role=user.role, capacity_points=21))
 
     statuses = [TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW_TESTING, TaskStatus.DONE]
     priorities = list(Priority)
