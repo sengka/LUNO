@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { authApi } from '@/features/auth/api'
 import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
-import { ROLE_LABELS } from '@/types/api'
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
@@ -99,7 +98,6 @@ export function ProfilePage() {
           <div className="grid gap-1">
             <p className="font-semibold">{user.full_name}</p>
             <p className="text-sm text-muted-foreground">{user.email}</p>
-            <p className="text-xs text-muted-foreground">{ROLE_LABELS[user.role]}</p>
           </div>
           <label className="ml-auto inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
             <UploadIcon className="size-4" />
