@@ -1,14 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/nunito";
+@import "@fontsource-variable/baloo-2";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --color-brand: var(--brand);
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    /* LUNO tasarım: başlıklar Baloo 2 (Türkçe harflerin tamamı var), metin Nunito */
+    --font-heading: 'Baloo 2 Variable', 'Nunito Variable', sans-serif;
+    --font-sans: 'Nunito Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -50,75 +52,76 @@
 }
 
 :root {
-    --background: oklch(0.985 0.006 293);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.63 0.15 293);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.95 0.025 293);
-    --secondary-foreground: oklch(0.42 0.15 293);
-    --muted: oklch(0.96 0.015 293);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.95 0.025 293);
-    --accent-foreground: oklch(0.42 0.15 293);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.92 0.02 293);
-    --input: oklch(0.92 0.02 293);
-    --ring: oklch(0.63 0.15 293);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-    /* LUNO: wireframe basliklarindaki koyu mor */
-    --brand: oklch(0.42 0.15 293);
+    /* LUNO tasarım: koyu mor menü, lavanta vurgular (mockup: LUNO-mockuplar/OKU-BENI.md) */
+    --background: #F5F3FC;
+    --foreground: #221D45;
+    --card: #FFFFFF;
+    --card-foreground: #221D45;
+    --popover: #FFFFFF;
+    --popover-foreground: #221D45;
+    --primary: #6C5CE7;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F1EEFC;
+    --secondary-foreground: #4B3BC2;
+    --muted: #F1EEFC;
+    --muted-foreground: #5E5885;
+    --accent: #EFEAFE;
+    --accent-foreground: #4B3BC2;
+    --destructive: #D9363E;
+    --border: #E9E4F7;
+    --input: #DCD5F3;
+    --ring: #6C5CE7;
+    --chart-1: #6C5CE7;
+    --chart-2: #2FA463;
+    --chart-3: #E8A317;
+    --chart-4: #F2A7C9;
+    --chart-5: #2A2258;
+    --radius: 0.75rem;
+    --sidebar: #2A2258;
+    --sidebar-foreground: #D6D0F5;
+    --sidebar-primary: #6C5CE7;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #3F3579;
+    --sidebar-accent-foreground: #FFFFFF;
+    --sidebar-border: #3A3170;
+    --sidebar-ring: #D3B8F7;
+    /* Başlıklar ve marka yazısı: koyu mor */
+    --brand: #2A2258;
 }
 
 .dark {
-    --background: oklch(0.18 0.02 293);
-    --foreground: oklch(0.96 0.01 293);
-    --card: oklch(0.22 0.025 293);
-    --card-foreground: oklch(0.96 0.01 293);
-    --popover: oklch(0.22 0.025 293);
-    --popover-foreground: oklch(0.96 0.01 293);
-    --primary: oklch(0.63 0.15 293);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.29 0.05 293);
-    --secondary-foreground: oklch(0.88 0.07 293);
-    --muted: oklch(0.26 0.02 293);
-    --muted-foreground: oklch(0.72 0.02 293);
-    --accent: oklch(0.29 0.05 293);
-    --accent-foreground: oklch(0.88 0.07 293);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 12%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.63 0.15 293);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.22 0.025 293);
-    --sidebar-foreground: oklch(0.96 0.01 293);
-    --sidebar-primary: oklch(0.63 0.15 293);
-    --sidebar-primary-foreground: oklch(0.99 0 0);
-    --sidebar-accent: oklch(0.29 0.05 293);
-    --sidebar-accent-foreground: oklch(0.88 0.07 293);
-    --sidebar-border: oklch(1 0 0 / 12%);
-    --sidebar-ring: oklch(0.63 0.15 293);
-    --brand: oklch(0.8 0.1 293);
+    --background: #15122B;
+    --foreground: #EEEBFA;
+    --card: #1F1A3D;
+    --card-foreground: #EEEBFA;
+    --popover: #1F1A3D;
+    --popover-foreground: #EEEBFA;
+    --primary: #8C7CF0;
+    --primary-foreground: #FFFFFF;
+    --secondary: #2C2652;
+    --secondary-foreground: #D3B8F7;
+    --muted: #262047;
+    --muted-foreground: #B3ACD6;
+    --accent: #2C2652;
+    --accent-foreground: #D3B8F7;
+    --destructive: #FF6B73;
+    --border: rgba(255, 255, 255, 0.10);
+    --input: rgba(255, 255, 255, 0.16);
+    --ring: #8C7CF0;
+    --chart-1: #8C7CF0;
+    --chart-2: #3DDC97;
+    --chart-3: #F5B83D;
+    --chart-4: #F2A7C9;
+    --chart-5: #D3B8F7;
+    --sidebar: #110E24;
+    --sidebar-foreground: #D6D0F5;
+    --sidebar-primary: #8C7CF0;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #2C2652;
+    --sidebar-accent-foreground: #FFFFFF;
+    --sidebar-border: rgba(255, 255, 255, 0.08);
+    --sidebar-ring: #D3B8F7;
+    --brand: #D3B8F7;
 }
 
 @layer base {
@@ -133,5 +136,8 @@
     }
   html {
     @apply font-sans;
+    }
+  h1, h2, h3 {
+    font-family: var(--font-heading);
     }
 }
