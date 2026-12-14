@@ -3,6 +3,16 @@ import { getToken } from '@/lib/token'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1'
 
+// Backend'in döndürdüğü "/api/v1/..." gibi kök-göreli dosya yollarını (ör. avatar_url)
+// backend adresine göre tamamlar. Aksi halde tarayıcı bunları frontend adresine göre
+// çözer ve canlıda resim yüklenmez.
+export function apiAssetUrl(url: string): string {
+  if (!url.startsWith('/') || url.startsWith('//')) return url
+  // VITE_API_URL göreliyse ("/api/v1") aynı sitedeyiz; yol zaten doğru çözülür.
+  if (!/^https?:\/\//.test(API_URL)) return url
+  return new URL(url, API_URL).toString()
+}
+
 // Backend'in ortak hata formatını (sözleşme 1.5) taşıyan hata sınıfı
 export class ApiError extends Error {
   status: number

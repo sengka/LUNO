@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { apiAssetUrl } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 interface AvatarUser {
@@ -18,7 +19,7 @@ function initials(fullName: string) {
 export function UserAvatar({ user, className }: { user: AvatarUser; className?: string }) {
   return (
     <Avatar className={cn('size-9', className)}>
-      {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
+      {user.avatar_url && <AvatarImage src={apiAssetUrl(user.avatar_url)} alt="" />}
       <AvatarFallback className="bg-secondary font-medium text-secondary-foreground">
         {initials(user.full_name)}
       </AvatarFallback>
