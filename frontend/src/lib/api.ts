@@ -82,12 +82,19 @@ async function request<T>(method: Method, path: string, body?: unknown, options?
 }
 
 // multipart/form-data yükleme. fetch yükleme ilerlemesini vermediği için XMLHttpRequest kullanılır.
-function upload<T>(path: string, formData: FormData, onProgress?: (percent: number) => void): Promise<T> {
+// FormData (dosya) gönderir. JSON'a çevrilmez; Content-Type'ı tarayıcı sınır (boundary) ile ekler.
+// Varsayılan POST; profil fotoğrafı gibi PUT bekleyen uçlar için method verilir (#400).
+function upload<T>(
+  path: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<T> {
   const headers = authHeaders()
 
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_URL}${path}`)
+    xhr.open(method, `${API_URL}${path}`)
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
 
     xhr.upload.onprogress = (event) => {

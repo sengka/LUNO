@@ -36,7 +36,8 @@ export const authApi = {
   uploadAvatar: (file: File) => {
     const formData = new FormData()
     formData.append('file', file)
-    return api.put<User>('/auth/me/avatar', formData)
+    // api.put gövdeyi JSON'a çevirir ve dosya {} olarak gider (#400); FormData upload ile gönderilir
+    return api.upload<User>('/auth/me/avatar', formData, undefined, 'PUT')
   },
   forgotPassword: (email: string) =>
     api.post<ForgotPasswordResponse>('/auth/password/forgot', { email }),
