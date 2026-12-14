@@ -126,8 +126,10 @@ def format_duration(start: date, end: date) -> str:
 
 def role_label(member: ProjectMember) -> str:
     label = ROLE_LABELS.get(member.project_role, member.project_role)
-    if member.technical_role and member.technical_role.strip():
-        return f"{label} · {member.technical_role.strip()}"
+    technical = (member.technical_role or "").strip()
+    # Teknik rol proje rolüyle aynıysa ("Proje Yöneticisi") tekrar yazılmaz.
+    if technical and technical.casefold() != label.casefold():
+        return f"{label} · {technical}"
     return label
 
 

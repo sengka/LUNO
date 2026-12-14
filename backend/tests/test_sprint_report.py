@@ -104,7 +104,8 @@ def case(db_session: Session):
     db.add_all([project, other])
     db.flush()
     db.add_all([
-        ProjectMember(project_id=project.id, user_id=admin.id, project_role="YONETICI"),
+        ProjectMember(project_id=project.id, user_id=admin.id, project_role="YONETICI",
+                      technical_role="Proje Yöneticisi"),
         ProjectMember(project_id=project.id, user_id=member.id, project_role="EKIP_UYESI",
                       technical_role="Frontend Geliştirici"),
         ProjectMember(project_id=other.id, user_id=outsider.id, project_role="YONETICI"),
