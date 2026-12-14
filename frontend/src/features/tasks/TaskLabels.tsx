@@ -7,11 +7,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { applyApiErrors } from '@/lib/form-errors'
 import { taskKeys, tasksApi } from './api'
 import type { CreateLabelInput, Label, Task } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 interface CreateLabelForm {
   name: string
@@ -19,7 +19,7 @@ interface CreateLabelForm {
 }
 
 export function TaskLabels({ task }: { task: Task }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const client = useQueryClient()
   const [createError, setCreateError] = useState<string | null>(null)
   const [attachError, setAttachError] = useState<string | null>(null)
@@ -81,7 +81,7 @@ export function TaskLabels({ task }: { task: Task }) {
     creation.mutate({ name: input.name.trim(), ...(input.color ? { color: input.color } : {}) })
   }
   const attach = ({ label_ids }: { label_ids: string }) => {
-    if (attaching.current || !isAdmin) return
+    if (attaching.current || !isProjectAdmin) return
     const id = Number(label_ids)
     if (!available.some((label) => label.id === id)) {
       attachForm.setError('label_ids', { message: 'Eklenecek bir etiket seçin.' })
@@ -107,7 +107,7 @@ export function TaskLabels({ task }: { task: Task }) {
         <Button variant="outline" disabled={labels.isFetching} onClick={() => void labels.refetch()}>Tekrar dene</Button>
       </div>}
       {labels.isSuccess && labels.data.length === 0 && <p className="text-sm text-muted-foreground">Projede henüz etiket yok.</p>}
-      {isAdmin && labels.isSuccess && available.length > 0 && <form onSubmit={(event) => void attachForm.handleSubmit(attach)(event)} noValidate className="grid gap-3">
+      {isProjectAdmin && labels.isSuccess && available.length > 0 && <form onSubmit={(event) => void attachForm.handleSubmit(attach)(event)} noValidate className="grid gap-3">
         <fieldset disabled={attachment.isPending}>
           <FormField id="task-label-ids" label="Mevcut etiketi ekle" error={attachForm.formState.errors.label_ids?.message}>
             <select id="task-label-ids" className="w-full rounded-md border bg-background px-3 py-2 text-sm" aria-invalid={!!attachForm.formState.errors.label_ids} aria-describedby={attachForm.formState.errors.label_ids ? 'task-label-ids-error' : undefined}
@@ -119,7 +119,7 @@ export function TaskLabels({ task }: { task: Task }) {
         </fieldset>
         <Button type="submit" disabled={attachment.isPending}>{attachment.isPending ? 'Ekleniyor…' : 'Göreve ekle'}</Button>
       </form>}
-      {isAdmin && labels.isSuccess && labels.data.length > 0 && available.length === 0 && <p className="text-sm text-muted-foreground">Tüm proje etiketleri bu göreve eklenmiş.</p>}
+      {isProjectAdmin && labels.isSuccess && labels.data.length > 0 && available.length === 0 && <p className="text-sm text-muted-foreground">Tüm proje etiketleri bu göreve eklenmiş.</p>}
       {attachError && <Alert variant="destructive" role="alert"><AlertDescription>{attachError}</AlertDescription></Alert>}
       <form onSubmit={(event) => void createForm.handleSubmit(create)(event)} noValidate className="grid gap-3 border-t pt-4">
         <h4 className="text-sm font-medium">Proje etiketi oluştur</h4>

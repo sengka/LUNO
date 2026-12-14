@@ -10,7 +10,7 @@ export const projectsApi = {
   list: (page = 1) =>
     api.get<Paginated<Project>>(`/projects?page=${page}&limit=10`),
 
-  // Sözleşme 5.2: yalnızca sistem rolü Yönetici olan oluşturabilir
+  // Sözleşme 5.2 (#388): herkes oluşturabilir; oluşturan projenin yöneticisi olur (my_role: YONETICI)
   create: (values: CreateProjectInput) =>
     api.post<Project>('/projects', values),
 

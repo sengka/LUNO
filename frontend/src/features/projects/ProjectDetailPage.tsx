@@ -19,7 +19,6 @@ import {
 import { AccessDenied } from '@/components/AccessDenied'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-context'
 import { SprintPlanning } from '@/features/sprints/SprintPlanning'
 import { TaskSearch } from '@/features/tasks/TaskSearch'
 import { TaskCreateDialog } from '@/features/tasks/TaskCreateDialog'
@@ -27,8 +26,8 @@ import { TaskProposals } from '@/features/tasks/TaskProposals'
 import { useProposals } from '@/features/tasks/use-proposals'
 import { MeetingNotesTasks } from '@/features/ai/MeetingNotesTasks'
 import { WorkloadBalance } from './WorkloadBalance'
+import { projectDetailQuery } from './useIsProjectAdmin'
 import { ApiError } from '@/lib/api'
-import { projectsApi } from './api'
 import { ProjectEditForm } from './ProjectEditForm'
 import { ProjectDeleteButton } from './ProjectDeleteButton'
 import { ProjectMembers } from './ProjectMembers'
@@ -67,16 +66,12 @@ function ProjectDetailContent() {
   const { projectId, view } = useParams()
   const id = Number(projectId)
   const validId = Number.isSafeInteger(id) && id > 0
-  const { isAdmin } = useAuth()
-  const knownViews = ['takvim', 'gantt', 'sprintler', 'oneriler', ...(isAdmin ? ['is-yuku', 'yapay-zeka'] : [])]
-  const activeView = view && knownViews.includes(view) ? view : 'kanban'
   const [editing, setEditing] = useState(false)
 
+  // useIsProjectAdmin ile aynı sorgu anahtarı: görev ve diğer bileşenler aynı isteği paylaşır
   const projectQuery = useQuery({
-    queryKey: ['projects', 'detail', id],
-    queryFn: () => projectsApi.getDetail(id),
+    ...projectDetailQuery(id),
     enabled: validId,
-    retry: false,
   })
 
   if (!validId) {
@@ -141,6 +136,10 @@ function ProjectDetailContent() {
   }
 
   const project = projectQuery.data
+  // #388: yetki sistem rolüne değil, giriş yapan kullanıcının bu projedeki rolüne bakar
+  const isProjectAdmin = project.my_role === 'YONETICI'
+  const knownViews = ['takvim', 'gantt', 'sprintler', 'oneriler', ...(isProjectAdmin ? ['is-yuku', 'yapay-zeka'] : [])]
+  const activeView = view && knownViews.includes(view) ? view : 'kanban'
   const progress = Math.min(
     100,
     Math.max(0, project.progress_percent || 0),
@@ -159,7 +158,7 @@ function ProjectDetailContent() {
             </h1>
           </div>
 
-          {isAdmin && (
+          {isProjectAdmin && (
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
@@ -204,7 +203,7 @@ function ProjectDetailContent() {
         </div>
       </header>
 
-      {isAdmin && editing && (
+      {isProjectAdmin && editing && (
         <section
           id="project-edit-panel"
           aria-label="Proje düzenleme"
@@ -230,13 +229,13 @@ function ProjectDetailContent() {
               ['sprintler', 'Sprintler', IterationCcwIcon, `/projeler/${project.id}/sprintler`],
               // US-030 / US-031: görev önerileri
               ['oneriler', 'Öneriler', InboxIcon, `/projeler/${project.id}/oneriler`],
-              // US-051: toplantı notundan görev (yalnızca yönetici, sözleşme 13.2)
-              // US-050: iş yükü dağılımı ve devir önerileri (yalnızca yönetici, sözleşme 12.4)
-              ...(isAdmin ? [['is-yuku', 'İş yükü', TrendingUpIcon, `/projeler/${project.id}/is-yuku`] as const] : []),
-              ...(isAdmin ? [['yapay-zeka', 'Yapay zekâ', SparklesIcon, `/projeler/${project.id}/yapay-zeka`] as const] : []),
-            ] as const).map(([value, label, Icon, to]) => <Link key={value} to={to} aria-current={activeView === value ? 'page' : undefined} className={`flex items-center gap-2 border-b-2 px-1 pb-3 font-semibold ${activeView === value ? 'border-primary text-brand' : 'border-transparent text-muted-foreground hover:text-brand'}`}><Icon className="size-4" />{label}{value === 'oneriler' && isAdmin && <PendingCount projectId={project.id} />}</Link>)}
+              // US-051: toplantı notundan görev (yalnızca proje yöneticisi, sözleşme 13.2)
+              // US-050: iş yükü dağılımı ve devir önerileri (yalnızca proje yöneticisi, sözleşme 12.4)
+              ...(isProjectAdmin ? [['is-yuku', 'İş yükü', TrendingUpIcon, `/projeler/${project.id}/is-yuku`] as const] : []),
+              ...(isProjectAdmin ? [['yapay-zeka', 'Yapay zekâ', SparklesIcon, `/projeler/${project.id}/yapay-zeka`] as const] : []),
+            ] as const).map(([value, label, Icon, to]) => <Link key={value} to={to} aria-current={activeView === value ? 'page' : undefined} className={`flex items-center gap-2 border-b-2 px-1 pb-3 font-semibold ${activeView === value ? 'border-primary text-brand' : 'border-transparent text-muted-foreground hover:text-brand'}`}><Icon className="size-4" />{label}{value === 'oneriler' && isProjectAdmin && <PendingCount projectId={project.id} />}</Link>)}
           </nav>
-          {isAdmin && activeView !== 'sprintler' && activeView !== 'yapay-zeka' && activeView !== 'is-yuku' && (
+          {isProjectAdmin && activeView !== 'sprintler' && activeView !== 'yapay-zeka' && activeView !== 'is-yuku' && (
             <div className="pb-3">
               <TaskCreateDialog
                 projectId={project.id}
@@ -250,7 +249,7 @@ function ProjectDetailContent() {
             </div>
           )}
           {/* US-030: ekip üyesi görev önerir, yönetici onaylar */}
-          {!isAdmin && (
+          {!isProjectAdmin && (
             <div className="pb-3">
               <TaskCreateDialog
                 projectId={project.id}
@@ -313,11 +312,11 @@ function ProjectDetailContent() {
 
       <ActiveSprintProgress projectId={project.id} />
       <ProjectWeeklySummary projectId={project.id} />
-      {isAdmin && <Link to={`/projeler/${project.id}/raporlar`} className="text-brand underline">Proje raporları</Link>}
+      {isProjectAdmin && <Link to={`/projeler/${project.id}/raporlar`} className="text-brand underline">Proje raporları</Link>}
       <TaskInsights projectId={project.id} />
-      {isAdmin && <WorkloadSummary projectId={project.id} />}
+      {isProjectAdmin && <WorkloadSummary projectId={project.id} />}
       <ProjectMembers projectId={project.id} />
-            {isAdmin && <ProjectInvitePanel projectId={project.id} />}
+            {isProjectAdmin && <ProjectInvitePanel projectId={project.id} />}
     </div>
   )
 }

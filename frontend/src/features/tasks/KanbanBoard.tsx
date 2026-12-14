@@ -23,13 +23,13 @@ import { Loader2Icon, PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { taskKeys, tasksApi } from './api'
 import { TaskCard } from './TaskCard'
 import { TaskCreateDialog } from './TaskCreateDialog'
 import { TASK_STATUS_LABELS, type ActiveTaskStatus, type BoardResponse, type Task } from './types'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 const COLUMN_DOT: Record<ActiveTaskStatus, string> = {
   TODO: 'bg-slate-400',
@@ -112,7 +112,7 @@ const measuring = {
 
 // US-015 · Mockup: docs/tasarim/04-proje-detay-kanban.png
 export function KanbanBoard({ projectId }: { projectId: number }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(projectId)
   const queryClient = useQueryClient()
   const boardKey = taskKeys.board(projectId)
   const [activeTask, setActiveTask] = useState<Task | null>(null)
@@ -237,7 +237,7 @@ export function KanbanBoard({ projectId }: { projectId: number }) {
               status={column.status}
               count={column.tasks.length}
               action={
-                isAdmin && column.status === 'TODO' ? (
+                isProjectAdmin && column.status === 'TODO' ? (
                   <TaskCreateDialog
                     projectId={projectId}
                     trigger={

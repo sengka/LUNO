@@ -3,17 +3,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { SparklesIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-context'
 import { taskKeys, tasksApi } from '@/features/tasks/api'
 import { STORY_POINT_OPTIONS, type StoryPoints, type Task } from '@/features/tasks/types'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { aiApi } from './api'
 import { AiError, AiLoading, AiNotice, AiSuggestionCard } from './AiSuggestionCard'
+import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
 
 // US-052 (efor önerisi, sözleşme 13.4) ortak öneri kartıyla (US-026)
 export function TaskPointsSuggestion({ task }: { task: Task }) {
-  const { isAdmin } = useAuth()
+  const isProjectAdmin = useIsProjectAdmin(task.project_id)
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [chosen, setChosen] = useState<StoryPoints | null>(null)
@@ -41,8 +41,8 @@ export function TaskPointsSuggestion({ task }: { task: Task }) {
     onError: (error) => toast.error(error instanceof ApiError ? error.message : 'Efor puanı kaydedilemedi.'),
   })
 
-  // Sözleşme 13.4: efor önerisi yalnızca yöneticiye açık
-  if (!isAdmin) return null
+  // Sözleşme 13.4 (#388): efor önerisi yalnızca proje yöneticisine açık
+  if (!isProjectAdmin) return null
 
   const reject = () => {
     suggestion.reset()

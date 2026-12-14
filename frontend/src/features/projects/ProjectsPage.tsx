@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { CalendarIcon, FolderOpenIcon, Loader2Icon, PlusIcon, UsersIcon } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { projectsApi } from './api'
 import { ProjectCreateDialog } from './ProjectCreateDialog'
@@ -18,7 +17,6 @@ function formatDate(value: string | null) {
 
 // US-007 · Mockup: docs/tasarim/03-proje-listesi.png
 export function ProjectsPage() {
-  const { isAdmin } = useAuth()
   const [page, setPage] = useState(1)
 
   const projectsQuery = useQuery({
@@ -27,8 +25,8 @@ export function ProjectsPage() {
     retry: false,
   })
 
-  // Proje oluşturma yalnızca yöneticiye görünür (US-005, FR-012)
-  const newProjectButton = isAdmin && (
+  // #388: herkes proje oluşturabilir; oluşturan o projenin yöneticisi olur (sözleşme 5.2)
+  const newProjectButton = (
     <ProjectCreateDialog
       trigger={
         <Button>
@@ -77,9 +75,7 @@ export function ProjectsPage() {
           </span>
           <h2 className="font-semibold">Henüz bir projen yok</h2>
           <p className="max-w-sm text-sm text-muted-foreground">
-            {isAdmin
-              ? 'İlk projeni oluştur, ekibini ekle ve görevleri planlamaya başla.'
-              : 'Bir yönetici seni bir projeye eklediğinde burada görünecek.'}
+            İlk projeni oluştur ya da bir proje yöneticisinin seni eklemesini bekle.
           </p>
           {newProjectButton}
         </div>
