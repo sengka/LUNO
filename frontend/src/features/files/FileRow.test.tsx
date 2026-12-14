@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 it('US-019: ekip üyesi seçtiği dosyanın indirmesini başlatır', async () => {
-  const download = vi.spyOn(filesApi, 'download').mockResolvedValue(undefined)
+  const download = vi.spyOn(filesApi, 'download').mockResolvedValue(new Headers())
   mount(10)
   fireEvent.click(screen.getByRole('button', { name: 'rapor.pdf dosyasını indir' }))
   await waitFor(() => expect(download).toHaveBeenCalledExactlyOnceWith(file))

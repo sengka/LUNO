@@ -100,17 +100,17 @@ class RateLimiter:
             hits.append(now)
 
 
-def build_llm_service() -> LLMService:
+def build_llm_service(
+    max_output_tokens: Optional[int] = None, timeout: Optional[float] = None
+) -> LLMService:
+    """Varsayılan sınırlar ortak ayarlardan gelir; uzun metin yazan özellikler kendi sınırını verir."""
+    tokens = settings.LLM_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
     return LLMService(
         providers=[
-            GroqProvider(
-                settings.GROQ_API_KEY, settings.GROQ_MODEL, max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS
-            ),
-            GeminiProvider(
-                settings.GEMINI_API_KEY, settings.GEMINI_MODEL, max_output_tokens=settings.LLM_MAX_OUTPUT_TOKENS
-            ),
+            GroqProvider(settings.GROQ_API_KEY, settings.GROQ_MODEL, max_output_tokens=tokens),
+            GeminiProvider(settings.GEMINI_API_KEY, settings.GEMINI_MODEL, max_output_tokens=tokens),
         ],
-        timeout=settings.LLM_TIMEOUT_SECONDS,
+        timeout=settings.LLM_TIMEOUT_SECONDS if timeout is None else timeout,
     )
 
 
@@ -120,6 +120,14 @@ _rate_limiter = RateLimiter(settings.LLM_RATE_LIMIT_PER_MINUTE)
 def get_llm_service() -> LLMService:
     """FastAPI bağımlılığı: Depends(get_llm_service). Testlerde dependency_overrides ile sahtesi verilir."""
     return build_llm_service()
+
+
+def get_sprint_report_llm_service() -> LLMService:
+    """Sprint raporu (11.5) için daha uzun yanıt ve süre sınırı olan servis."""
+    return build_llm_service(
+        max_output_tokens=settings.SPRINT_REPORT_LLM_MAX_OUTPUT_TOKENS,
+        timeout=settings.SPRINT_REPORT_LLM_TIMEOUT_SECONDS,
+    )
 
 
 def get_llm_rate_limiter() -> RateLimiter:

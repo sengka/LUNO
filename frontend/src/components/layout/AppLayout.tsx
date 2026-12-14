@@ -73,6 +73,7 @@ function ProjectSubNav({ projectId, onNavigate }: { projectId: number; onNavigat
           ['/raporlar', 'Raporlar'],
         ] as [string, string][])
       : []),
+    ['/dosyalar', 'Dosyalar'],
     ['/ekip', 'Ekip'],
   ]
   return (

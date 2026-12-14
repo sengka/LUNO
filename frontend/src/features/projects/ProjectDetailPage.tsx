@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   BarChart3Icon,
   CalendarIcon,
+  FolderOpenIcon,
   ChartGanttIcon,
   InboxIcon,
   IterationCcwIcon,
@@ -37,6 +38,7 @@ import { ProjectMembers } from './ProjectMembers'
 import { ProjectInvitePanel } from './ProjectInvitePanel'
 import { ProjectWeeklySummary } from '@/features/ai/ProjectWeeklySummary'
 import type { Project } from './types'
+import { ProjectFiles } from '@/features/files/ProjectFiles'
 
 const ProjectCalendar = lazy(() => import('./ProjectCalendar'))
 const ProjectGantt = lazy(() => import('./ProjectGantt'))
@@ -142,7 +144,7 @@ function ProjectDetailContent() {
   const project = projectQuery.data
   // #388: yetki sistem rolüne değil, giriş yapan kullanıcının bu projedeki rolüne bakar
   const isProjectAdmin = project.my_role === 'YONETICI'
-  const knownViews = ['genel-bakis', 'takvim', 'gantt', 'sprintler', 'oneriler', 'ekip', ...(isProjectAdmin ? ['is-yuku', 'yapay-zeka'] : [])]
+  const knownViews = ['genel-bakis', 'takvim', 'gantt', 'sprintler', 'oneriler', 'dosyalar', 'ekip', ...(isProjectAdmin ? ['is-yuku', 'yapay-zeka'] : [])]
   const activeView = view && knownViews.includes(view) ? view : 'kanban'
   const progress = Math.min(
     100,
@@ -165,6 +167,8 @@ function ProjectDetailContent() {
     ...(isProjectAdmin ? [['is-yuku', 'İş yükü', TrendingUpIcon] as const] : []),
     // US-051: toplantı notundan görev (yalnızca proje yöneticisi, sözleşme 13.2)
     ...(isProjectAdmin ? [['yapay-zeka', 'Yapay zekâ', SparklesIcon] as const] : []),
+    // Proje belgeleri (ör. düzenlenip geri yüklenen sprint raporları) ve görev dosyaları
+    ['dosyalar', 'Dosyalar', FolderOpenIcon],
     ['ekip', 'Ekip', UsersIcon],
   ] as const
 
@@ -274,7 +278,9 @@ function ProjectDetailContent() {
 
       <section aria-label="Seçili proje görünümü" className="grid gap-5">
         <Suspense fallback={<p role="status">Görünüm yükleniyor…</p>}>
-          {activeView === 'genel-bakis' ? (
+          {activeView === 'dosyalar' ? (
+            <ProjectFiles projectId={project.id} />
+          ) : activeView === 'genel-bakis' ? (
             <ProjectOverview project={project} isProjectAdmin={isProjectAdmin} />
           ) : activeView === 'ekip' ? (
             <div className="grid gap-6">

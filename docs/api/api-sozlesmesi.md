@@ -1,7 +1,7 @@
 # LUNO · API Sözleşmesi
 
 > Bu doküman backend ile frontend arasındaki anlaşmadır: hangi adrese ne gönderileceğini ve ne döneceğini tanımlar. Backend bu sözleşmeye göre uç noktaları yazar, frontend aynı anda bu sözleşmedeki örnek yanıtlarla (mock) ekranları geliştirir.
-> **Sürüm:** v2.0 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
+> **Sürüm:** v2.1 · **Kapsam:** Gereksinim dokümanı v4'teki 86 fonksiyonel gereksinim (FR-001 – FR-086) ve 54 user story (US-001 – US-054)
 > **Değişiklik kuralı:** Sözleşmede değişiklik gerekirse önce ilgili frontend geliştiricisine haber verilir ve bu doküman PR ile güncellenir.
 
 ## Sürüm geçmişi
@@ -19,6 +19,7 @@
 | v1.8 | 3 Aralık 2026 | Uygulama durumu güncellendi, uç nokta ve alan değişikliği yok: 3.5 – 3.8 (#384) ve 13.7 (#390) yazıldığı için "Henüz yazılmadı" notları ve 1.7'deki satırları kaldırıldı; 1.7'de yalnızca 9.4 bildirim tercihleri kaldı |
 | v2.0 | 14 Aralık 2026 | Proje bazlı roller (#388): **Yönetici** artık projenin yöneticisi demektir (1.2). Herkes proje oluşturabilir (5.2), oluşturan o projenin yöneticisi olur. **Project** nesnesine `my_role`, **ProjectMember** nesnesine `project_role`; 5.7'de isteğe bağlı `project_role`; 5.11'de `project_role` güncellenebilir ve `400 LAST_PROJECT_ADMIN`; davetle katılan ekip üyesi olur (5.9). Sistem rolü yalnızca 4. bölüm için kullanılır. Yönetici gerektiren uçlarda proje üyeliği rolden önce kontrol edilir: üye olmayana 403 `PROJECT_ACCESS_DENIED`, üye ama yönetici olmayana 403 `FORBIDDEN` |
 | v1.9 | 4 Aralık 2026 | US-030 açıldı: ekip üyesi 6.2 ile görev önerebilir (`ONAY_BEKLIYOR`, `assignee_id` yok sayılır, yöneticilere `TASK_PENDING_APPROVAL`); 1.7'deki "henüz açılmadı" notu kaldırıldı. Uç nokta ve alan değişikliği yok |
+| v2.1 | 14 Aralık 2026 | Sprint raporu eklendi: 11.4 rapor penceresinin hazır değerleri, 11.5 raporu Word (.docx) olarak oluşturma. Yalnızca projenin yöneticisi; yapay zekâ yanıt vermezse rapor yine iner ve `X-Report-AI: false` döner. CORS yanıtlarında `Content-Disposition` ve `X-Report-AI` başlıkları tarayıcıya açıldı |
 
 ## İçindekiler
 
@@ -1069,6 +1070,72 @@ Sprint kapasitesi tanımlıysa ve görevlerle `total_points` kapasiteyi aşacaks
 
 **Hatalar:** 403 `FORBIDDEN` / `PROJECT_ACCESS_DENIED`, 404 `SPRINT_NOT_FOUND`, 404 `TASK_NOT_FOUND` (görev yok ya da sprintin projesine ait değil), 422 `VALIDATION_ERROR` (`task_ids` en az bir görev içermeli)
 
+### 11.4 Sprint raporu hazır değerleri
+`GET /sprints/{sprint_id}/report/defaults` · Yönetici
+
+"Rapor bilgileri" penceresi açılırken çağrılır. Toplantı tarihleri sprintten gelir: sprint toplantısı başlangıç tarihi, review ve retrospektif bitiş tarihi. Katılımcılar varsayılan olarak tüm proje üyeleridir. `members` önce yöneticiler, sonra ada göre sıralıdır.
+
+**Yanıt:** 200
+```json
+{
+  "prepared_by": { "full_name": "Sena Gül Kara", "project_role": "YONETICI" },
+  "members": [ { "id": 1, "full_name": "Sena Gül Kara" }, { "id": 2, "full_name": "Aybüke Et" } ],
+  "meetings": [
+    { "type": "SPRINT_PLANNING", "date": "2026-12-01", "participant_ids": [1, 2], "notes": "" },
+    { "type": "SPRINT_REVIEW", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" },
+    { "type": "RETROSPECTIVE", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" }
+  ],
+  "live_env_note": ""
+}
+```
+
+**Hatalar:** 401 `UNAUTHORIZED`, 403 `PROJECT_ACCESS_DENIED` (proje üyesi değil), 403 `FORBIDDEN` (üye ama yönetici değil), 404 `SPRINT_NOT_FOUND`
+
+### 11.5 Sprint raporunu oluştur (Word)
+`POST /sprints/{sprint_id}/report` · Yönetici
+
+Sprint raporunu ekibin şablonuna göre `.docx` olarak üretir. İstekteki bilgiler veritabanına yazılmaz.
+
+- **Koddan gelenler:** başlık tablosu, ekip, sprint hedefi, kullanıcı hikâyeleri, yüksek öncelikli görevler, devreden işler, metrikler, toplantılar, sonraki sprint ve görevleri, bitti tanımı. "Hikâye" sprintteki aktif görevlerden üst görevi olmayan (ya da üst görevi bu sprintte olmayan) görevdir. Planlanan ve tamamlanan puan 11.2'deki `total_points` ve `done_points` ile aynıdır.
+- **Yapay zekânın yazdıkları:** sonuç paragrafı, neden açık kaldı, canlı ortam notunun rapor dili, retrospektif, riskler, sonraki sprintin sıralaması, beklenen demo. 13.1'deki ortak kurallar geçerlidir; yalnızca yanıt sınırı daha uzundur (`SPRINT_REPORT_LLM_MAX_OUTPUT_TOKENS`, `SPRINT_REPORT_LLM_TIMEOUT_SECONDS`).
+- **Yapay zekâ yanıt vermezse** rapor yine üretilir; yorum bölümlerine "[Yapay zekâ şu an kullanılamıyor; bu bölümü elle doldurun.]" yazılır ve `X-Report-AI: false` döner. Bu durumda 503 dönmez.
+- Sprint henüz bitmediyse başlıkta "(ara rapor)" yazar. Canlı ortam notu boşsa 4.2 bölümü rapora girmez.
+- İstek dakikalık yapay zekâ sınırından (13.1) düşer; yetki ve doğrulama hatası alan istekler sayılmaz.
+
+**İstek**
+```json
+{
+  "meetings": [
+    { "type": "SPRINT_PLANNING", "date": "2026-12-01", "participant_ids": [1, 2], "notes": "Kapsam belirlendi" },
+    { "type": "SPRINT_REVIEW", "date": "2026-12-14", "participant_ids": [1, 2], "notes": "" },
+    { "type": "RETROSPECTIVE", "date": "2026-12-14", "participant_ids": [1], "notes": "" }
+  ],
+  "live_env_note": "Dosya yükleme canlıda düzeltildi."
+}
+```
+
+| Alan | Kural |
+|---|---|
+| `meetings` | Tam 3 toplantı; `SPRINT_PLANNING`, `SPRINT_REVIEW`, `RETROSPECTIVE` tiplerinin her birinden bir tane |
+| `meetings[].date` | `YYYY-AA-GG` |
+| `meetings[].participant_ids` | En az 1 kişi; hepsi projenin üyesi olmalı (tekrar edenler bir kez sayılır) |
+| `meetings[].notes` | İsteğe bağlı, en fazla 500 karakter |
+| `live_env_note` | İsteğe bağlı, en fazla 1000 karakter |
+
+**Yanıt:** 200, gövde Word dosyası
+- `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+- `Content-Disposition: attachment; filename="sprint_raporu_{sprint_id}.docx"; filename*=UTF-8''Sprint%205%20raporu.docx`
+- `X-Report-AI: true` veya `false`
+
+| Kod | `error.code` | Ne zaman |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Giriş yapılmamış |
+| 403 | `PROJECT_ACCESS_DENIED` | Proje üyesi değil |
+| 403 | `FORBIDDEN` | Üye ama projenin yöneticisi değil |
+| 404 | `SPRINT_NOT_FOUND` | Sprint yok |
+| 422 | `VALIDATION_ERROR` | Toplantı sayısı veya tipi hatalı, geçersiz tarih, boş ya da proje dışı katılımcı, çok uzun not |
+| 429 | `RATE_LIMITED` | Dakikalık yapay zekâ istek sınırı aşıldı |
+
 ---
 
 ## 12. Akıllı özellikler
@@ -1292,6 +1359,6 @@ Bu işler uç nokta değildir; backend'de APScheduler ile zamanlanmış görev o
 | 7 | `risk_level` hesaplaması, `GET /projects/{id}/risks`, `GET /me/today`, `GET /projects/{id}/workload`, `PATCH /projects/{id}/members/{user_id}` (kapasite), kapasite kontrolü (6.6), LLM servis katmanı, `POST /ai/tasks/{id}/suggest-points` (basit hali) | Sena Gül Kara, Emre Kaan Şensoy |
 | 8 | `PATCH /auth/me`, `PUT /auth/me/avatar`, `POST /auth/password/forgot`, `POST /auth/password/reset`, teknik rol (5.11), `POST /tasks/{id}/approve`, `POST /tasks/{id}/reject`, görev filtreleri (6.1), `GET/PATCH /notifications/preferences`, hatırlatma işleri, yedek LLM servisi | Esra Musul, Emre Kaan Şensoy, Salih Bilgin, Sena Gül Kara |
 | 9 | `GET /projects/{id}/reports/export`, `POST/DELETE /tasks/{id}/dependencies`, iş yükü önerileri, `POST /ai/projects/{id}/extract-tasks`, `POST /ai/tasks/{id}/suggest-subtasks`, `POST /ai/projects/{id}/weekly-summary`, `POST /ai/tasks/{id}/summarize-comments`, haftalık özet e-postası, tema | Salih Bilgin, Emre Kaan Şensoy, Sena Gül Kara |
-| 10 | `POST /ai/projects/{id}/chat` (zaman kalırsa) | Sena Gül Kara |
+| 10 | `POST /ai/projects/{id}/chat` (zaman kalırsa), `GET /sprints/{id}/report/defaults`, `POST /sprints/{id}/report` | Sena Gül Kara |
 
 Tüm fonksiyonel gereksinimler (FR-001 – FR-086) en az bir uç noktaya veya arka plan işine karşılık gelir. Bu tablo planı gösterir; hangi uç noktaların henüz yazılmadığı 1.7'de listelidir.

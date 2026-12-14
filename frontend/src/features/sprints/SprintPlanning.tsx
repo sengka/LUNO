@@ -16,6 +16,7 @@ import { SprintCreateSheet } from './SprintCreateSheet'
 import { PHASE_LABELS, PHASE_STYLES, formatPercent, formatSprintRange, sprintPhase } from './sprint-utils'
 import type { Sprint } from './types'
 import { useIsProjectAdmin } from '@/features/projects/useIsProjectAdmin'
+import { SprintReportDialog } from './SprintReportDialog'
 
 const points = (task: Task) => task.story_points ?? 0
 
@@ -352,10 +353,14 @@ function SelectedSprintCard({ sprint, tasks, loading, canEdit, removingId, onRem
           </h3>
           {sprint.goal && <p className="text-sm">{sprint.goal}</p>}
         </div>
-        <span className="flex items-center gap-2 text-sm text-muted-foreground">
-          <CalendarIcon className="size-4 text-primary" />
-          {formatSprintRange(sprint.start_date, sprint.end_date)}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CalendarIcon className="size-4 text-primary" />
+            {formatSprintRange(sprint.start_date, sprint.end_date)}
+          </span>
+          {/* Sözleşme 11.4 – 11.5: rapor yalnızca proje yöneticisine */}
+          {canEdit && <SprintReportDialog sprint={sprint} />}
+        </div>
       </div>
 
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto]">

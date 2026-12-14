@@ -104,6 +104,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Dosya indirmelerinde tarayıcının dosya adını ve sprint raporunun AI durumunu okuyabilmesi için.
+    expose_headers=["Content-Disposition", "X-Report-AI"],
 )
 
 # Exception Handlers matching LUNO API Contract
