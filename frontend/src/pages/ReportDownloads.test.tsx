@@ -6,7 +6,7 @@ import { ReportDownloads } from './ReportDownloads'
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 it('seçili dönem/tarihi gönderir; beklerken tekrarlı indirmeyi engeller', async () => {
   let done!: () => void
-  const download = vi.spyOn(api, 'download').mockImplementation(() => new Promise<void>(resolve => { done = resolve }))
+  const download = vi.spyOn(api, 'download').mockImplementation(() => new Promise<Headers>(resolve => { done = () => resolve(new Headers()) }))
   render(<ReportDownloads projectId={7} report="PERIOD" filters={{ period: 'MONTHLY', date: '2026-12-13' }} />)
   fireEvent.click(screen.getByRole('button', { name: 'Excel indir' }))
   expect(download.mock.calls[0][0]).toBe('/projects/7/reports/export?report=PERIOD&format=XLSX&period=MONTHLY&date=2026-12-13')
@@ -17,7 +17,7 @@ it('seçili dönem/tarihi gönderir; beklerken tekrarlı indirmeyi engeller', as
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
 })
 it('kişi raporunda sprint filtresini ve PDF türünü kullanır; hatadan sonra tekrar denenebilir', async () => {
-  const download = vi.spyOn(api, 'download').mockRejectedValueOnce(new Error('Sunucuya ulaşılamadı.')).mockResolvedValue(undefined)
+  const download = vi.spyOn(api, 'download').mockRejectedValueOnce(new Error('Sunucuya ulaşılamadı.')).mockResolvedValue(new Headers())
   render(<ReportDownloads projectId={7} report="MEMBERS" filters={{ sprint_id: '3' }} />)
   fireEvent.click(screen.getByRole('button', { name: 'PDF indir' }))
   await screen.findByRole('alert')

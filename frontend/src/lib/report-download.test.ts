@@ -50,3 +50,16 @@ it('yanlış uzantı ve bozuk kodlanmış adda güvenli yedek ad kullanır', asy
   await api.download('/export', 'rapor.pdf', expected)
   expect(filename).toBe('rapor.pdf')
 })
+it('sprint raporu için POST ile JSON gövde gönderir ve cevap başlıklarını döndürür (sözleşme 11.5)', async () => {
+  localStorage.setItem('luno_token', 'isolated-test-token')
+  const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const { click } = setup(new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0]), { headers: { 'Content-Type': mime, 'X-Report-AI': 'false' } }))
+  const body = { meetings: [], live_env_note: 'not' }
+  const headers = await api.download('/sprints/3/report', 'rapor.docx', { contentType: mime, extension: 'docx' }, { method: 'POST', body })
+  const init = vi.mocked(fetch).mock.calls[0][1]
+  expect(init?.method).toBe('POST')
+  expect(init?.body).toBe(JSON.stringify(body))
+  expect(init?.headers).toEqual({ Authorization: 'Bearer isolated-test-token', 'Content-Type': 'application/json' })
+  expect(headers.get('X-Report-AI')).toBe('false')
+  expect(click).toHaveBeenCalledOnce()
+})

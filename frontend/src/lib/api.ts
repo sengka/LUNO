@@ -137,13 +137,25 @@ function filenameFromHeader(header: string | null) {
   return plain ? plain[1] : null
 }
 
-// Token gerektiren dosyayı indirip tarayıcıya kaydettirir (düz bağlantı Authorization başlığı gönderemez)
-async function download(path: string, fallbackName: string, expected?: { contentType: string; extension: string }) {
+// Token gerektiren dosyayı indirip tarayıcıya kaydettirir (düz bağlantı Authorization başlığı gönderemez).
+// Varsayılan GET; sprint raporu gibi gövdeli istekler için method: 'POST' ve body verilir.
+// Cevap başlıklarını döndürür (ör. X-Report-AI); başlık backend'de CORS ile açılmış olmalıdır.
+async function download(
+  path: string,
+  fallbackName: string,
+  expected?: { contentType: string; extension: string },
+  init?: { method?: 'GET' | 'POST'; body?: unknown },
+): Promise<Headers> {
   const headers = authHeaders()
+  if (init?.body !== undefined) headers['Content-Type'] = 'application/json'
 
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, { headers })
+    response = await fetch(`${API_URL}${path}`, {
+      method: init?.method ?? 'GET',
+      headers,
+      body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    })
   } catch {
     throw networkError()
   }
@@ -179,6 +191,7 @@ async function download(path: string, fallbackName: string, expected?: { content
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+  return response.headers
 }
 
 export const api = {

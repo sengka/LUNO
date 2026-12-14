@@ -25,3 +25,25 @@ export interface CreateSprintInput {
   end_date: string
   capacity_points: number | null
 }
+
+// Sözleşme 11.4 – 11.5: sprint raporu
+export type SprintMeetingType = 'SPRINT_PLANNING' | 'SPRINT_REVIEW' | 'RETROSPECTIVE'
+
+export interface SprintReportMeeting {
+  type: SprintMeetingType
+  date: string
+  participant_ids: number[]
+  notes: string
+}
+
+export interface SprintReportDefaults {
+  prepared_by: { full_name: string; project_role: 'YONETICI' | 'EKIP_UYESI' }
+  members: { id: number; full_name: string }[]
+  meetings: SprintReportMeeting[]
+  live_env_note: string
+}
+
+export interface SprintReportInput {
+  meetings: SprintReportMeeting[]
+  live_env_note: string
+}
