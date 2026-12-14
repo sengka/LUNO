@@ -2,7 +2,7 @@
 
 Ekiplerin projelerini baştan sona tek bir yerde yönetebileceği, web tabanlı bir proje yönetim uygulaması.
 
-Yönetici proje açar, görevleri tanımlar ve ekip üyelerine atar. Ekip üyeleri görevlerini Kanban panosunda ilerletir, dosya paylaşır ve yorumlarla iletişim kurar. Takvim ve Gantt şeması zamanı, raporlar ve dashboard ise ilerlemeyi görünür kılar.
+Her kullanıcı proje açabilir; projeyi açan kişi o projenin yöneticisi olur, görevleri tanımlar ve ekip üyelerine atar. Ekip üyeleri görevlerini Kanban panosunda ilerletir, dosya paylaşır ve yorumlarla iletişim kurar. Takvim ve Gantt şeması zamanı, raporlar ve dashboard ise ilerlemeyi görünür kılar.
 
 LUNO'yu benzerlerinden ayıran taraf, geleceğe dair uyarı vermesidir: her görevin gecikme riskini hesaplar, bir kişiye fazla iş yüklenmek üzereyken uyarır ve her kullanıcıya "bugün neye odaklanmalısın" listesi çıkarır. LLM destekli özellikler ise toplantı notlarından görev çıkarma, büyük işleri alt görevlere bölme ve uzun tartışmaları özetleme gibi işleri kısaltır.
 
@@ -15,7 +15,7 @@ LUNO'yu benzerlerinden ayıran taraf, geleceğe dair uyarı vermesidir: her gör
 **Temel modüller**
 
 - Proje ve görev yönetimi (To Do / In Progress / Done)
-- Kullanıcı ve rol yönetimi (Yönetici, Ekip Üyesi)
+- Kullanıcı ve rol yönetimi: proje bazlı roller (Yönetici, Ekip Üyesi), ayrıntılar [Roller ve yetkiler](#roller-ve-yetkiler) bölümünde
 - Takvim, Gantt şeması ve Kanban panosu
 - Dosya paylaşımı ve görev yorumları
 - Raporlama: yüzdelik ilerleme, kişi bazlı ve dönemsel raporlar
@@ -27,6 +27,30 @@ LUNO'yu benzerlerinden ayıran taraf, geleceğe dair uyarı vermesidir: her gör
 - Hızlı görev ekleme (`Rapor API'si @can #backend cuma`)
 - Otomasyon kuralları ve akıllı hatırlatmalar
 - LLM ile toplantı notundan görev çıkarma, alt görevlere bölme ve yorum özetleme
+
+## Roller ve yetkiler
+
+Roller **projeye bağlıdır**: aynı kişi kendi açtığı projede yönetici, eklendiği başka bir projede ekip üyesi olabilir.
+
+- Giriş yapmış herkes proje açabilir; projeyi açan kişi o projenin **yöneticisi** olur.
+- Proje yöneticisi üye eklerken rolünü seçer (varsayılan Ekip Üyesi) ve sonradan değiştirebilir. Projenin en az bir yöneticisi kalmalıdır.
+- Davet bağlantısıyla katılan kişi **ekip üyesi** olur.
+
+| İşlem | Proje yöneticisi | Ekip üyesi |
+|---|---|---|
+| Projeyi, görevleri, Kanban, takvim ve Gantt'ı görme | ✅ | ✅ |
+| Projeyi düzenleme ve silme | ✅ | — |
+| Üye ekleme, çıkarma, rol ve kapasite belirleme, davet bağlantısı | ✅ | — |
+| Görev ve alt görev oluşturma | ✅ doğrudan aktif | Öneri olarak (yönetici onaylar) |
+| Görev düzenleme, silme, atama, etiket ekleme, bağımlılık, öneri onay/ret | ✅ | — |
+| Görev durumunu değiştirme | Tüm görevler | Kendisine atanan görevler |
+| Yorum, yeni etiket tanımlama, dosya yükleme ve indirme | ✅ | ✅ |
+| Dosya silme | Tüm dosyalar | Kendi yüklediği dosyalar |
+| Sprint planlama, iş yükü, raporlar ve dışa aktarma | ✅ | — |
+| Yapay zekâ: efor önerisi, alt görev önerisi, toplantı notundan görev, haftalık özet | ✅ | — |
+| Yapay zekâ: yorum özeti, proje chatbotu | ✅ (chatbot görev önerisi de sunar) | ✅ |
+
+**Sistem rolü** (Yönetici / Ekip Üyesi) ayrıdır ve yalnızca **Kullanıcılar** sayfası (kullanıcı listesi ve sistem rolü değiştirme) için kullanılır; proje içindeki yetkileri etkilemez. İlk sistem yöneticisi veritabanından atanır (`users.role = 'YONETICI'`), sonrakiler Kullanıcılar sayfasından.
 
 ## Teknolojiler
 
@@ -168,9 +192,9 @@ Backend başlangıçta `alembic upgrade head` çalıştırır. Canlı veritaban�
 
 #### Canlı adresler
 
-- **Frontend:** https://luno-frontend.onrender.com
-- **Backend API:** https://luno-api-mu54.onrender.com/api/v1
-- **Backend sağlık kontrolü:** https://luno-api-mu54.onrender.com/health
+- **Frontend:** https://luno-frontend-spbq.onrender.com
+- **Backend API:** https://luno-api-kh10.onrender.com/api/v1
+- **Backend sağlık kontrolü:** https://luno-api-kh10.onrender.com/health
 
 Render'ın ücretsiz backend servisi bir süre kullanılmadığında uykuya geçebilir; sonraki ilk istek yaklaşık 50 saniye veya daha uzun sürebilir.
 
@@ -268,7 +292,7 @@ Canlı Render ortamında dosyalar Supabase Storage'daki **özel (private)** `lun
 
 **Örnek veri seçenekleri:** `python -m app.seed --reset` tabloları boşaltıp yeniden yükler (id'ler de sıfırlanır); `python -m app.seed --buyuk` ayrıca 200 görev ve 20 üyeli bir yük testi projesi ekler. Örnek veri yalnızca yerel geliştirme ve demo içindir: şifre ve davet anahtarları herkesçe bilinir, gerçek kullanıcıların olduğu bir veritabanında çalıştırmayın.
 
-**Örnek veride kimler var?**
+**Örnek veride kimler var?** (Örnek veride proje rolü sistem rolüyle aynıdır: Sena ve Aybüke üyesi oldukları projelerde yöneticidir.)
 
 | Kullanıcı | Rol | Mobil Uygulama (id 1) | Kurumsal Web Sitesi (id 2) |
 |---|---|---|---|
@@ -294,7 +318,7 @@ Aynı adımlar arayüzde de denenebilir (`http://localhost:5173`); aşağıdaki 
 
 | # | Kim | İstek | Beklenen sonuç | Gereksinim |
 |---|---|---|---|---|
-| 1 | Esra (Ekip Üyesi) | `POST /api/v1/projects` | `403 FORBIDDEN`, ekip üyesi proje oluşturamaz | US-005, FR-012 |
+| 1 | Esra (Ekip Üyesi) | `PATCH /api/v1/projects/1` → `{"name": "Yeni ad"}` | `403 FORBIDDEN`, Mobil Uygulama'da ekip üyesi olduğu için düzenleyemez | US-005, FR-012, #388 |
 | 2 | Sena | `POST /api/v1/projects` → `{"name": "Sprint 3 Demo", "start_date": "2026-10-20", "end_date": "2026-12-01"}` | `201`, yeni proje (id 3); Sena otomatik olarak üye olur | US-006, FR-015 |
 | 3 | Sena | Aynı istek, bitiş tarihi başlangıçtan önce | `400 INVALID_DATE_RANGE` | FR-016 |
 | 4 | Sena, Esra, Can | `GET /api/v1/projects` | Herkes yalnızca üyesi olduğu projeleri görür: Sena → Mobil Uygulama, Sprint 3 Demo · Esra → Mobil Uygulama · Can → boş liste | US-007, FR-017 |
@@ -306,6 +330,7 @@ Aynı adımlar arayüzde de denenebilir (`http://localhost:5173`); aşağıdaki 
 | 10 | Can | `POST /api/v1/invites/demo-suresi-dolmus/accept` | `400 INVITE_INVALID`, süresi dolmuş bağlantı | US-010, FR-021 |
 | 11 | Aybüke | `DELETE /api/v1/projects/2/members/3` | `204`, Esra projeden çıkarılır, projeye tekrar erişemez. Kendini çıkarmayı denerse (`.../members/2`): `400 CANNOT_REMOVE_SELF` | US-010, FR-022 |
 | 12 | Sena | `DELETE /api/v1/projects/3` | `204`, proje görevleri, üyelikleri ve davetleriyle birlikte silinir; `GET` ile `404 PROJECT_NOT_FOUND` | US-009, FR-020 |
+| 13 | Esra | `POST /api/v1/projects` → `{"name": "Esra'nın Projesi", "start_date": "2026-10-20", "end_date": "2026-12-01"}` | `201`, `my_role: "YONETICI"`: Esra kendi projesinin yöneticisidir, Mobil Uygulama'da ise ekip üyesi kalır | #388 |
 
 Senaryoyu baştan oynatmak için `python -m app.seed --reset` yeterlidir.
 
